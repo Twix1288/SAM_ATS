@@ -28,8 +28,14 @@ export function parseEnvelope(rawBody) {
   } catch {
     throw new Error('Request body is not valid JSON.');
   }
+  // A signed body is trusted to be from Ashby, not to be well-formed. `null` used to surface
+  // as a destructuring TypeError in the response, and a numeric id crashed the server on
+  // `.slice`.
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    throw new Error('Request body is not a webhook envelope.');
+  }
   const { webhookActionId, action, data } = payload;
-  if (!webhookActionId) throw new Error('Missing webhookActionId.');
+  if (typeof webhookActionId !== 'string' || !webhookActionId) throw new Error('Missing webhookActionId.');
   if (action === WEBHOOK_ACTION_CANDIDATE_MERGE) {
     // Routed, not rejected: everything Sam wrote is keyed on the retired candidateId, so
     // a merge needs an idempotent re-sync onto the surviving record.

@@ -25,168 +25,212 @@
  *      Guessing in the "confirmed" direction publishes a claim nobody made, onto a hiring
  *      record, attributed to a person by name.
  */
-import { ENDPOINTS } from '../../shared/ashby-contract.js';
-import { post } from '../endpoints/client.js';
 import { createHash } from 'node:crypto';
-import { ASK_LIMIT } from '../endpoints/candidate.createNote.js';
 
 /** Short, stable, and derived — so the same question always carries the same reference. */
 export const refFor = (candidateId, jobId) =>
   `sam:${createHash('sha256').update(`${candidateId}:${jobId}`).digest('hex').slice(0, 6)}`;
 
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) =>
-  ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+/**
+ * How far after a recorded `askedAt` the question note may sit, for rows written before the
+ * note's own id and timestamp were recorded. Those rows stamped the LOCAL clock after Ashby
+ * had already created the note, so the note is always a few milliseconds older than the row.
+ */
+const LEGACY_SKEW_MS = 60_000;
+
+/** Every conversation's reference, as printed on Sam's notes and as a person might quote it. */
+const ANY_REF = /sam:[0-9a-f]{6}/gi;
 
 /**
- * The question Sam asks once a candidate has been graded.
- *
- * Numbered, because the answer format depends on it. Ordered lists render natively in Ashby,
- * so the numbers a person replies with are the numbers they can see.
+ * The author Ashby gives every note written through an API key — verified live, and the same
+ * whichever key wrote it, which is what still recognises our notes after a key is rotated.
  */
-export function composeFollowUpHtml({ candidateName, openItems, ref }) {
-  if (!openItems.length) return null;
+const API_AUTHOR_EMAIL = 'customer-api-and-automation@ashbyhq.com';
 
-  const items = openItems
-    .map((g) => `<li><b>${esc(g.label)}</b>${g.reason ? ` — ${esc(g.reason)}` : ''}</li>`)
-    .join('');
+const timeOf = (n) => Date.parse(n?.createdAt ?? '');
 
-  return [
-    `<p><b>Sam · still open on ${esc(candidateName)}</b></p>`,
-    `<p>${openItems.length === 1 ? 'One thing' : `${openItems.length} things`} the résumé could not show. `
-      + 'If you have since found out, reply on this note and I will put it on the record.</p>',
-    `<ol>${items}</ol>`,
-    `<p>Reply <b>Y</b> or <b>N</b> per item — <code>1Y 2N</code> — or just <b>Y</b> if they all check out. `
-      + `<code>${esc(ref)}</code></p>`,
-  ].join('');
-}
+export const contentOf = (n) => (typeof n?.content === 'string' ? n.content : n?.content?.value ?? '');
 
 /**
- * Finds a person's answer to one question.
+ * Every note a person left in answer to this conversation, oldest first, each resolved
+ * against the set of questions it was actually answering.
  *
- * @param {object[]} notes     candidate.listNotes results, any order
- * @param {string}   ref       the reference the question carried
- * @param {number}   itemCount how many numbered items were asked about
- * @param {string}   [selfId]  our own Ashby user id, so we never read our own notes
- * @returns {{answers: Map<number, boolean>, blanket: boolean|null, by: object, at: string}|null}
+ * A NOTE ANSWERS THE SAM QUESTION DIRECTLY ABOVE IT. Not "the latest set", and not every
+ * conversation on the candidate: one person applying to two jobs has two scorecards, and a
+ * plain `1Y 2N` under the second one used to be recorded against both. A note that quotes a
+ * reference is addressed to that conversation, wherever it sits.
+ *
+ * ANCHORED ON SAM'S OWN NOTES, by id where one was recorded. It used to be a filter on
+ * `createdAt >= askedAt`, with askedAt taken from our clock AFTER the post returned; Ashby
+ * stamps the note first, so the question was always older than askedAt, the filter dropped
+ * it, and every candidate read "waiting on a reply" forever. Seen live: note at
+ * 02:18:03.877, askedAt 02:18:03.919.
+ *
+ * EVERY REPLY, not the first. A recruiter answers item 1 today and item 2 on Thursday, or
+ * corrects themselves before Sam has written back — reading only the first parseable note left
+ * the rest unread forever. (Once Sam has acknowledged, the numbers above a new note are the
+ * NEXT questions, so a correction to an earlier one has to wait for the next grading.)
+ *
+ * @param {object[]} notes    candidate.listNotes results, any order
+ * @param {object[]} history  every set asked in this conversation, oldest first: {questions, noteId, at}
+ * @returns {{noteId, by, at, text, questions, parsed}[]}
  */
-export function readReply(notes, ref, itemCount, selfId = null, { after = null } = {}) {
-  const ordered = [...(notes ?? [])].sort((a, b) =>
-    String(a.createdAt ?? '').localeCompare(String(b.createdAt ?? '')));
+export function readReplies(notes, { ref, history = [], selfId = null }) {
+  const ordered = (notes ?? [])
+    .filter((n) => Number.isFinite(timeOf(n)))
+    .sort((a, b) => timeOf(a) - timeOf(b));
 
-  // `after` is when the CURRENT set of questions was asked, and without it this reads the
-  // wrong conversation. The reference is derived from the candidate and the job, so it is
-  // the same string for every asking that has ever happened on this pairing — September's
-  // questions and today's carry an identical ref. Anchoring on the first note that contains
-  // it means a reply somebody left weeks ago, to a different set of questions, is the first
-  // thing found after it, and those answers get applied to today's items and written to the
-  // record under that person's name.
-  //
-  // Observed live: a reply from 2 October sat above a question set posted on 10 October.
-  const inScope = after
-    ? ordered.filter((n) => String(n.createdAt ?? '') >= String(after))
-    : ordered;
+  const anchorIds = new Set(history.map((h) => h.noteId).filter(Boolean));
+  const self = selfId
+    ?? ordered.find((n) => anchorIds.has(n.id))?.author?.id
+    ?? ordered.find((n) => contentOf(n).includes(ref))?.author?.id
+    ?? null;
+  // Never our own note, and never one nobody can be named for: attribution is the point.
+  const fromSam = (n) => !n.author?.id || n.author.id === self || n.author.email === API_AUTHOR_EMAIL;
+  ref = String(ref).toLowerCase();
+  const refsIn = (n) => (contentOf(n).match(ANY_REF) ?? []).map((r) => r.toLowerCase());
+  const asking = ordered.filter((n) => fromSam(n) && refsIn(n).length);
 
-  const question = inScope.find((n) => contentOf(n).includes(ref));
-  if (!question) return null;
+  // The set printed on a given note of ours, by its id. Never guessed for a note we have an id
+  // for nothing about: that is a note posted by a pass that died before writing down what it
+  // asked, and falling back to "the set before it" recorded a recruiter's "1N" against the
+  // previous question instead of the one printed right above it. Rows from before ids were
+  // recorded are matched by time, which is all they have.
+  const setOn = (note) => history.find((h) => h.noteId === note.id)
+    ?? history.filter((h) => !h.noteId && !(Date.parse(h.at ?? '') > timeOf(note) + LEGACY_SKEW_MS)).at(-1);
 
-  const candidates = inScope.filter((n) =>
-    String(n.createdAt ?? '') > String(question.createdAt ?? '')
-    // Never our own note. Matched on id where we know it, and on the question's author
-    // otherwise — the integration posts the question, so the question's author IS us.
-    && n.author?.id !== (selfId ?? question.author?.id)
-    // AND never a note carrying the reference, whoever appears to have written it.
-    //
-    // The scorecard tells the reader "Reply 1Y 2N on this note", and `parseAnswer` reads
-    // that sentence as confirming item 1 and denying item 2 — verified, it returns
-    // {1:true, 2:false} on our own hint. Author matching was the only thing standing
-    // between that and a recruiter's name against a claim they never made, and it is one
-    // null author or one second API user away from failing silently in the direction that
-    // does damage. Every note we write carries the ref; a person typing `1Y 2N` does not.
-    && !contentOf(n).includes(ref));
+  const out = [];
+  for (const n of ordered) {
+    if (fromSam(n)) continue;
+    const quoted = refsIn(n);
+    if (quoted.length && !quoted.includes(ref)) continue;
 
-  for (const note of candidates) {
-    const parsed = parseAnswer(contentOf(note), itemCount);
-    if (parsed) return { ...parsed, by: note.author ?? null, at: note.createdAt ?? null, noteId: note.id };
+    const above = asking.filter((a) => timeOf(a) < timeOf(n));
+    const anchor = quoted.length ? above.filter((a) => refsIn(a).includes(ref)).at(-1) : above.at(-1);
+    if (!anchor || !refsIn(anchor).includes(ref)) continue;
+
+    const questions = setOn(anchor)?.questions;
+    if (!questions?.length) continue;
+    const text = contentOf(n).replace(ANY_REF, ' ');
+    out.push({
+      noteId: n.id, by: n.author, at: n.createdAt, text, questions,
+      parsed: parseAnswer(text, questions.length),
+    });
   }
-  return null;
+  return out;
 }
 
-const contentOf = (n) => (typeof n?.content === 'string' ? n.content : n?.content?.value ?? '');
+const ENTITIES = { '&nbsp;': ' ', '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'" };
+
+const YES = new Set(['y', 'yes', 'yep', 'yeah', 'yup', '✅', '✔', '✔️', '👍']);
+const NO = new Set(['n', 'no', 'nope', 'nah', '❌', '✖', '✖️', '👎']);
+const WORD = '(yes|yeah|yep|yup|y|nope|nah|no|n|✅|✔️?|👍|❌|✖️?|👎)';
+const BLANKET_YES = /^(?:y|yes|yep|yeah|confirmed|all good|all yes|yes (?:to|for) all|y to all|all confirmed)$/;
+const BLANKET_NO = /^(?:n|no|nope|all no|no (?:to|for) all|n to all)$/;
+
+// One answered item, or several sharing an answer: `1Y`, `2: no`, `1 & 2 yes`, `1-3 Y`, `3) ✅`,
+// and the ways people number things: `#1 Y`, `(1) Y`, `Q1: yes`, `item 1 - no`, `1/Y`, `1 – Y`.
+const ITEM = new RegExp(
+  String.raw`(?:#|\(|q|item\s*)?(\d{1,2}(?:\s*(?:,|&|and|-|–|to)\s*\d{1,2})*)\)?\s*[.:)=/\-–—]?\s*${WORD}(?![a-z])`, 'uy');
+const BETWEEN = /(?:[\s,;.!&/|]|and(?![a-z]))*/y;
+
+/** A form answer is a line or two. Past this it is a pasted document, and the regexes below are not linear in it. */
+const MAX_ANSWER_CHARS = 500;
+
+/** "Sam," "@Sam:" "sam -" — an answer that names who it is for. */
+const TO_SAM = /^@?sam\b\s*[:,.\-–—]?\s*/;
+/** What may follow "Sam" for a note to be an attempt at an answer, not "Sam Smith was great". */
+const ANSWER_START = new RegExp(String.raw`^(?:\d|${WORD}(?![a-z])|all\b|confirmed\b)`, 'u');
 
 /**
  * Reads Y/N out of something a human typed.
  *
- * Deliberately narrow. `1Y 2N`, `1 yes 2 no`, a bare `Y`, a bare `no` — and nothing else.
- * Prose containing the word "yes" somewhere is NOT an answer: "yes, I'll ask them in the
- * screen" means the opposite of confirmed, and a looser parser reads it as agreement.
+ * THE WHOLE NOTE MUST BE AN ANSWER. Any other word makes it a sentence, and a sentence is a
+ * conversation, not a form: "2: no idea" is not a no, "yes, I'll ask them in the screen" is not
+ * a yes, "he had 1 no-show" is not an answer to item 1. An earlier version matched
+ * `\d\s*(y|n)` ANYWHERE in the text and read all three of those as answers.
+ *
+ * NUMBERED ANSWERS STAND ON THEIR OWN — `1Y 2N`, `1 and 2 yes, 3 no`, `1-3 Y`. Nobody says
+ * that to a colleague. AN UNNUMBERED ONE MUST BE ADDRESSED TO SAM — `Sam Y`, `@Sam all yes`,
+ * `Sam Y N Y` — because a bare "Yes" in a feed is usually somebody answering somebody else,
+ * and it used to confirm every open question under their name.
+ *
+ * Also refused, because each means the person is looking at something other than what we
+ * asked: an item number we never showed, the same item answered both ways, and a note opening
+ * with someone else's @mention.
+ *
+ * @returns {{answers: Map<number, boolean>, blanket: boolean|null}|null}
  */
 export function parseAnswer(text, itemCount) {
-  const body = String(text ?? '').replace(/<[^>]+>/g, ' ').trim();
+  const raw = String(text ?? '');
+  if (raw.length > MAX_ANSWER_CHARS) return null;
+  let body = raw
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;|&amp;|&lt;|&gt;|&quot;|&#39;/g, (e) => ENTITIES[e])
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/[.!]+$/, '');
+  const toSam = TO_SAM.test(body);
+  if (toSam) body = body.replace(TO_SAM, '');
+  else if (body.startsWith('@')) return null;
   if (!body) return null;
 
+  if (toSam && BLANKET_YES.test(body)) return { answers: new Map(), blanket: true };
+  if (toSam && BLANKET_NO.test(body)) return { answers: new Map(), blanket: false };
+
+  // One answer per item, in order: `Y Y N`, `yes, no, yes`, `YYN`. Only when there are exactly
+  // as many answers as items — two answers to three questions could mean any two of them.
+  const words = /^[yn]+$/.test(body) ? [...body] : body.split(/[\s,;/]+/);
+  if (toSam && itemCount > 1 && words.length === itemCount && words.every((w) => YES.has(w) || NO.has(w))) {
+    return { answers: new Map(words.map((w, i) => [i + 1, YES.has(w)])), blanket: null };
+  }
+
   const answers = new Map();
-  for (const m of body.matchAll(/\b(\d{1,2})\s*[.:)\-]?\s*(y|n|yes|no)\b/gi)) {
-    const n = Number(m[1]);
-    if (n >= 1 && n <= itemCount) answers.set(n, /^y/i.test(m[2]));
+  for (let at = 0; ;) {
+    BETWEEN.lastIndex = at;
+    BETWEEN.exec(body);
+    at = BETWEEN.lastIndex;
+    if (at >= body.length) break;
+
+    ITEM.lastIndex = at;
+    const m = ITEM.exec(body);
+    if (!m) return null;
+    at = ITEM.lastIndex;
+
+    const yes = YES.has(m[2]);
+    for (const n of itemsIn(m[1])) {
+      if (n < 1 || n > itemCount) return null;
+      if (answers.has(n) && answers.get(n) !== yes) return null;
+      answers.set(n, yes);
+    }
   }
-  if (answers.size) return { answers, blanket: null };
-
-  // A bare answer applies to everything — but only if that is ALL the note says. Anything
-  // longer is a sentence, and a sentence is a conversation, not a form.
-  const bare = /^(y|n|yes|no|confirmed|all good)\s*[.!]?$/i.exec(body);
-  if (bare) return { answers: new Map(), blanket: /^(y|yes|confirmed|all good)/i.test(bare[1]) };
-
-  return null;
+  return answers.size ? { answers, blanket: null } : null;
 }
 
-/** Posts the question. Never throws — an unasked question must not fail a delivery. */
-export async function askFollowUp({ candidateId, candidateName, openItems, ref }) {
-  const html = composeFollowUpHtml({ candidateName, openItems, ref });
-  if (!html) return { ok: false, skipped: true, detail: 'nothing open to ask about' };
-  try {
-    await post(ENDPOINTS.createNote, {
-      candidateId,
-      note: { type: 'text/html', value: html },
-      sendNotifications: false,
-    });
-    return { ok: true, asked: openItems.length, ref };
-  } catch (err) {
-    return { ok: false, skipped: false, detail: err.message };
-  }
-}
+/** `1, 2 and 3` → 1,2,3 · `1-3` → 1,2,3. A backwards or oversized range is nothing. */
+const itemsIn = (group) => group.split(/\s*(?:,|&|and)\s*/).flatMap((part) => {
+  const [from, to = from] = part.split(/\s*(?:-|–|to)\s*/).map(Number);
+  return to >= from && to - from < 10 ? Array.from({ length: to - from + 1 }, (_, i) => from + i) : [0];
+});
 
 /**
- * Reads the feed back and returns the answer, if a person has given one.
+ * Whether a note that did not parse was nonetheless somebody trying to answer Sam.
  *
- * `itemCount` is capped at what the note actually SHOWED. The scorecard prints the first
- * ASK_LIMIT open items, so those are the only ones a reviewer could have read and the only
- * ones a bare "Y" can be taken to cover.
+ * Those get told, on the record, that nothing was recorded — a reply that silently vanishes
+ * is the one failure the person who wrote it can never notice. That is a note opening with a
+ * numbered answer, one naming Sam, or one that is NOTHING BUT an answer ("Y", "all good")
+ * without saying who it is for. A colleague's "yes, I'll ask them" is two people talking,
+ * and Sam stays out of it.
  */
-export async function collectReply({ candidateId, jobId, itemCount, selfId, after = null }) {
-  const notes = await post(ENDPOINTS.listNotes, { candidateId });
-  return readReply(notes, refFor(candidateId, jobId), Math.min(itemCount, ASK_LIMIT), selfId, { after });
-}
+export const looksLikeAnAnswer = (text, itemCount = 1) => {
+  const t = String(text ?? '').slice(0, MAX_ANSWER_CHARS).replace(/<[^>]+>/g, ' ').trim().toLowerCase();
+  return (TO_SAM.test(t) && ANSWER_START.test(t.replace(TO_SAM, ''))) || isUnaddressedAnswer(t, itemCount)
+    || new RegExp(String.raw`^\d{1,2}\s*[.:)=-]?\s*${WORD}(?![a-z])`, 'u').test(t);
+};
 
-/**
- * What Sam writes back once somebody has answered.
- *
- * Names who said it and when. An item on a hiring record that reads "confirmed" with no
- * attribution is worse than an open one: nobody can tell whether it came from an interview,
- * a guess, or a machine.
- */
-export function composeAcknowledgementHtml({ candidateName, openItems, reply }) {
-  const who = [reply.by?.firstName, reply.by?.lastName].filter(Boolean).join(' ') || 'A reviewer';
-  const resolved = openItems.map((item, i) => {
-    const n = i + 1;
-    const answer = reply.answers.has(n) ? reply.answers.get(n) : reply.blanket;
-    if (answer === null || answer === undefined) return null;
-    return `<li>${answer ? '✅' : '❌'} <b>${esc(item.label)}</b> — ${answer ? 'confirmed' : 'still not evidenced'}</li>`;
-  }).filter(Boolean).join('');
-
-  if (!resolved) return null;
-  return [
-    `<p><b>Sam · updated from ${esc(who)}</b></p>`,
-    `<ul>${resolved}</ul>`,
-    `<p><i>Recorded against ${esc(candidateName)}'s grading.</i></p>`,
-  ].join('');
-}
+/** A complete answer that just does not say it is for Sam: "Y", "all good", "Y Y N". */
+export const isUnaddressedAnswer = (text, itemCount) => !TO_SAM.test(String(text ?? '').trim().toLowerCase())
+  && !String(text ?? '').trim().startsWith('@')
+  && parseAnswer(text, itemCount) === null
+  && parseAnswer(`sam ${String(text ?? '').trim()}`, itemCount) !== null;

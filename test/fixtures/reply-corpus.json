@@ -1,0 +1,1908 @@
+[
+ {
+  "category": "canonical",
+  "text": "1Y 2N 3Y",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": false,
+    "3": true
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "canonical",
+  "text": "1y,2n,3y",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": false,
+    "3": true
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "canonical",
+  "text": "1-Y 2-N 3-Y",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": false,
+    "3": true
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "canonical",
+  "text": "1: yes 2: no 3: yes",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": false,
+    "3": true
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "canonical",
+  "text": "1. Yes\n2. No\n3. Yes",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": false,
+    "3": true
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "canonical",
+  "text": "1) Y\n2) N\n3) Y",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": false,
+    "3": true
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "canonical",
+  "text": "1 Y 2 N 3 Y",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": false,
+    "3": true
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "canonical",
+  "text": "1 yes 2 no 3 yes",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": false,
+    "3": true
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "canonical",
+  "text": "1 YES 2 NO 3 YES",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": false,
+    "3": true
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "canonical",
+  "text": "1Y, 2N, 3Y.",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": false,
+    "3": true
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "canonical",
+  "text": "1Y 2N 3Y!",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": false,
+    "3": true
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "canonical",
+  "text": "1y 2y 3n",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": true,
+    "3": false
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "canonical",
+  "text": "1 - yes\n2 - no\n3 - yes",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": false,
+    "3": true
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "canonical",
+  "text": "1:Y 2:N 3:Y",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": false,
+    "3": true
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "canonical",
+  "text": "1.y 2.n 3.y",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": false,
+    "3": true
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "canonical",
+  "text": "1Y 2N",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": false
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "canonical",
+  "text": "2N",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "2": false
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "canonical",
+  "text": "3 yes",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "3": true
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "canonical",
+  "text": "1Y\n2N\n3Y",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": false,
+    "3": true
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "canonical",
+  "text": "1 - Yes, she ran the P&L for the APAC region\n2 - No\n3 - Yes",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": false,
+    "3": true
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "canonical",
+  "text": "1. Yes (confirmed on the phone screen)\n2. No\n3. Yes",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": false,
+    "3": true
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "canonical",
+  "text": "#1 yes #2 no #3 yes",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": false,
+    "3": true
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "canonical",
+  "text": "(1) Y (2) N (3) Y",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": false,
+    "3": true
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "canonical",
+  "text": "item 1: yes, item 2: no, item 3: yes",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": false,
+    "3": true
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "canonical",
+  "text": "1Y 2N 3Y?",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": false
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "casing-punct",
+  "text": "1y 2N 3Y",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": false,
+    "3": true
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "casing-punct",
+  "text": "1 Yes. 2 No. 3 Yes.",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": false,
+    "3": true
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "casing-punct",
+  "text": "1Y; 2N; 3Y",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": false,
+    "3": true
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "casing-punct",
+  "text": "1Y/2N/3Y",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": false,
+    "3": true
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "casing-punct",
+  "text": "1Y | 2N | 3Y",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": false,
+    "3": true
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "beyond-count",
+  "text": "1Y 2N 3Y 4Y",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": false,
+    "3": true
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "beyond-count",
+  "text": "1Y 2N 3Y 7N",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": false,
+    "3": true
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "beyond-count",
+  "text": "4Y 5N",
+  "itemCount": 3,
+  "expected": null
+ },
+ {
+  "category": "compact",
+  "text": "1Y2N3Y",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": false,
+    "3": true
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "compact",
+  "text": "1y2n3y",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": false,
+    "3": true
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "compact",
+  "text": "1Y2N",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": false
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "separator",
+  "text": "1 – Y 2 – N 3 – Y",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": false,
+    "3": true
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "separator",
+  "text": "1 — yes, 2 — no, 3 — yes",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": false,
+    "3": true
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "separator",
+  "text": "1=Y 2=N 3=Y",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": false,
+    "3": true
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "separator",
+  "text": "Q1 Y Q2 N Q3 Y",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": false,
+    "3": true
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "separator",
+  "text": "Q1: yes, Q2: no, Q3: yes",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": false,
+    "3": true
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "separator",
+  "text": "1/Y 2/N 3/Y",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": false,
+    "3": true
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "positional",
+  "text": "Y Y N",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": true,
+    "3": false
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "positional",
+  "text": "YYN",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": true,
+    "3": false
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "positional",
+  "text": "y, y, n",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": true,
+    "3": false
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "positional",
+  "text": "yes no yes",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": false,
+    "3": true
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "positional",
+  "text": "Y\nY\nN",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": true,
+    "3": false
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "positional",
+  "text": "Yes, No, Yes",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": false,
+    "3": true
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "positional",
+  "text": "YYY",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": true,
+    "3": true
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "positional",
+  "text": "NNN",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": false,
+    "2": false,
+    "3": false
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "rich-list",
+  "text": "<ol><li>Yes</li><li>No</li><li>Yes</li></ol>",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": false,
+    "3": true
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "rich-list",
+  "text": "- Yes\n- No\n- Yes",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": false,
+    "3": true
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "blanket",
+  "text": "Y",
+  "itemCount": 3,
+  "expected": {
+   "answers": {},
+   "blanket": true
+  }
+ },
+ {
+  "category": "blanket",
+  "text": "y",
+  "itemCount": 3,
+  "expected": {
+   "answers": {},
+   "blanket": true
+  }
+ },
+ {
+  "category": "blanket",
+  "text": "Yes",
+  "itemCount": 3,
+  "expected": {
+   "answers": {},
+   "blanket": true
+  }
+ },
+ {
+  "category": "blanket",
+  "text": "YES",
+  "itemCount": 3,
+  "expected": {
+   "answers": {},
+   "blanket": true
+  }
+ },
+ {
+  "category": "blanket",
+  "text": "yes.",
+  "itemCount": 3,
+  "expected": {
+   "answers": {},
+   "blanket": true
+  }
+ },
+ {
+  "category": "blanket",
+  "text": "Yes!",
+  "itemCount": 3,
+  "expected": {
+   "answers": {},
+   "blanket": true
+  }
+ },
+ {
+  "category": "blanket",
+  "text": "Yes!!",
+  "itemCount": 3,
+  "expected": {
+   "answers": {},
+   "blanket": true
+  }
+ },
+ {
+  "category": "blanket",
+  "text": "Confirmed",
+  "itemCount": 3,
+  "expected": {
+   "answers": {},
+   "blanket": true
+  }
+ },
+ {
+  "category": "blanket",
+  "text": "confirmed.",
+  "itemCount": 3,
+  "expected": {
+   "answers": {},
+   "blanket": true
+  }
+ },
+ {
+  "category": "blanket",
+  "text": "All good",
+  "itemCount": 3,
+  "expected": {
+   "answers": {},
+   "blanket": true
+  }
+ },
+ {
+  "category": "blanket",
+  "text": "all good!",
+  "itemCount": 3,
+  "expected": {
+   "answers": {},
+   "blanket": true
+  }
+ },
+ {
+  "category": "blanket",
+  "text": "yes to all",
+  "itemCount": 3,
+  "expected": {
+   "answers": {},
+   "blanket": true
+  }
+ },
+ {
+  "category": "blanket",
+  "text": "Yes to all three",
+  "itemCount": 3,
+  "expected": {
+   "answers": {},
+   "blanket": true
+  }
+ },
+ {
+  "category": "blanket",
+  "text": "all yes",
+  "itemCount": 3,
+  "expected": {
+   "answers": {},
+   "blanket": true
+  }
+ },
+ {
+  "category": "blanket",
+  "text": "Y to all",
+  "itemCount": 3,
+  "expected": {
+   "answers": {},
+   "blanket": true
+  }
+ },
+ {
+  "category": "blanket",
+  "text": "all three yes",
+  "itemCount": 3,
+  "expected": {
+   "answers": {},
+   "blanket": true
+  }
+ },
+ {
+  "category": "blanket",
+  "text": "Yes, all three",
+  "itemCount": 3,
+  "expected": {
+   "answers": {},
+   "blanket": true
+  }
+ },
+ {
+  "category": "blanket",
+  "text": "All confirmed",
+  "itemCount": 3,
+  "expected": {
+   "answers": {},
+   "blanket": true
+  }
+ },
+ {
+  "category": "blanket",
+  "text": "Yes all good",
+  "itemCount": 3,
+  "expected": {
+   "answers": {},
+   "blanket": true
+  }
+ },
+ {
+  "category": "blanket",
+  "text": "Y for all",
+  "itemCount": 3,
+  "expected": {
+   "answers": {},
+   "blanket": true
+  }
+ },
+ {
+  "category": "blanket",
+  "text": "yes x3",
+  "itemCount": 3,
+  "expected": {
+   "answers": {},
+   "blanket": true
+  }
+ },
+ {
+  "category": "blanket",
+  "text": "1-3 yes",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": true,
+    "3": true
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "blanket",
+  "text": "1, 2, 3 all yes",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": true,
+    "3": true
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "blanket",
+  "text": "Yep",
+  "itemCount": 3,
+  "expected": {
+   "answers": {},
+   "blanket": true
+  }
+ },
+ {
+  "category": "blanket",
+  "text": "Yeah",
+  "itemCount": 3,
+  "expected": {
+   "answers": {},
+   "blanket": true
+  }
+ },
+ {
+  "category": "blanket",
+  "text": "Yup",
+  "itemCount": 3,
+  "expected": {
+   "answers": {},
+   "blanket": true
+  }
+ },
+ {
+  "category": "blanket",
+  "text": "N",
+  "itemCount": 3,
+  "expected": {
+   "answers": {},
+   "blanket": false
+  }
+ },
+ {
+  "category": "blanket",
+  "text": "No",
+  "itemCount": 3,
+  "expected": {
+   "answers": {},
+   "blanket": false
+  }
+ },
+ {
+  "category": "blanket",
+  "text": "no.",
+  "itemCount": 3,
+  "expected": {
+   "answers": {},
+   "blanket": false
+  }
+ },
+ {
+  "category": "blanket",
+  "text": "Nope",
+  "itemCount": 3,
+  "expected": {
+   "answers": {},
+   "blanket": false
+  }
+ },
+ {
+  "category": "blanket",
+  "text": "All no",
+  "itemCount": 3,
+  "expected": {
+   "answers": {},
+   "blanket": false
+  }
+ },
+ {
+  "category": "blanket",
+  "text": "No to all",
+  "itemCount": 3,
+  "expected": {
+   "answers": {},
+   "blanket": false
+  }
+ },
+ {
+  "category": "blanket",
+  "text": "Not confirmed",
+  "itemCount": 3,
+  "expected": {
+   "answers": {},
+   "blanket": false
+  }
+ },
+ {
+  "category": "blanket",
+  "text": "Yes, all good. Thanks!",
+  "itemCount": 3,
+  "expected": {
+   "answers": {},
+   "blanket": true
+  }
+ },
+ {
+  "category": "grouped",
+  "text": "1 and 2 yes, 3 no",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": true,
+    "3": false
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "grouped",
+  "text": "1,2 Y 3 N",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": true,
+    "3": false
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "grouped",
+  "text": "1 & 3 Y, 2 N",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": false,
+    "3": true
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "grouped",
+  "text": "Yes to 1 and 3, no to 2",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": false,
+    "3": true
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "grouped",
+  "text": "Y but 2N",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": false,
+    "3": true
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "answer-before-number",
+  "text": "yes to 1 no to 2 yes to 3",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": false,
+    "3": true
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "answer-before-number",
+  "text": "Y for 1, N for 2, Y for 3",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": false,
+    "3": true
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "answer-before-number",
+  "text": "Y for 1 N for 2 Y for 3",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": false,
+    "3": true
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "answer-before-number",
+  "text": "No on 1, yes on 2 and 3",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": false,
+    "2": true,
+    "3": true
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "answer-before-number",
+  "text": "no on 1 yes on 2 and 3",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": false,
+    "2": true,
+    "3": true
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "answer-before-number",
+  "text": "yes for 1 and 2 no for 3",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": true,
+    "3": false
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "grouped",
+  "text": "1 is a yes, 2 is a no, 3 is a yes",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": false,
+    "3": true
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "synonym",
+  "text": "1 ✅ 2 ❌ 3 ✅",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": false,
+    "3": true
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "synonym",
+  "text": "✅ ✅ ❌",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": true,
+    "3": false
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "synonym",
+  "text": "1 👍 2 👎 3 👍",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": false,
+    "3": true
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "synonym",
+  "text": "1 yep 2 nope 3 yep",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": false,
+    "3": true
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "synonym",
+  "text": "1 yeah 2 nah 3 yeah",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": false,
+    "3": true
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "synonym",
+  "text": "1 true 2 false 3 true",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": false,
+    "3": true
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "synonym",
+  "text": "1 confirmed 2 not confirmed 3 confirmed",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": false,
+    "3": true
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "synonym",
+  "text": "1: confirmed, 2: no, 3: confirmed",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": false,
+    "3": true
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "synonym",
+  "text": "1 yup 2 no 3 yup",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": false,
+    "3": true
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "mention-sig",
+  "text": "@Sam 1Y 2N 3Y",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": false,
+    "3": true
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "mention-sig",
+  "text": "@Sam Bot 1Y 2N 3Y",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": false,
+    "3": true
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "mention-sig",
+  "text": "Hi Sam — 1Y 2N 3Y. Thanks, Dana",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": false,
+    "3": true
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "mention-sig",
+  "text": "1Y 2N 3Y\n--\nDana Reed\nSenior Recruiter, Acme",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": false,
+    "3": true
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "signature-address",
+  "text": "1Y 2Y 3Y\n--\nDana Reed\nAcme Health, 1 N State St, Chicago",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": true,
+    "3": true
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "signature-address",
+  "text": "1Y 2Y 3N\n\nLee Park | Talent | 3 N. Wacker Dr",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": true,
+    "3": false
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "mention-sig",
+  "text": "Yes\n\nDana",
+  "itemCount": 3,
+  "expected": {
+   "answers": {},
+   "blanket": true
+  }
+ },
+ {
+  "category": "mention-sig",
+  "text": "Y — Dana",
+  "itemCount": 3,
+  "expected": {
+   "answers": {},
+   "blanket": true
+  }
+ },
+ {
+  "category": "mention-sig",
+  "text": "1Y 2N 3Y\nSent from my iPhone",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": false,
+    "3": true
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "quoted-hint",
+  "text": "> Found out since? Reply 1Y 2N on this note and Sam puts it on the record.\nAll yes",
+  "itemCount": 3,
+  "expected": {
+   "answers": {},
+   "blanket": true
+  }
+ },
+ {
+  "category": "quoted-hint",
+  "text": "> Reply Y or N per item — 1Y 2N — or just Y if they all check out.\nY",
+  "itemCount": 3,
+  "expected": {
+   "answers": {},
+   "blanket": true
+  }
+ },
+ {
+  "category": "quoted-hint",
+  "text": "> Reply 1Y 2N on this note\n1N 2N 3N",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": false,
+    "2": false,
+    "3": false
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "quoted-hint",
+  "text": "@Dana can you reply 1Y 2N on Sam's note once you've done the screen?",
+  "itemCount": 3,
+  "expected": null
+ },
+ {
+  "category": "quoted-hint",
+  "text": "What does Sam mean by 1Y 2N? Which item is which?",
+  "itemCount": 3,
+  "expected": null
+ },
+ {
+  "category": "quoted-hint",
+  "text": "Sam wants a reply like '1Y 2N' — I'll do it after the debrief",
+  "itemCount": 3,
+  "expected": null
+ },
+ {
+  "category": "html",
+  "text": "<p>1Y</p><p>2N</p><p>3Y</p>",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": false,
+    "3": true
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "html",
+  "text": "<p>1Y 2N 3Y</p>",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": false,
+    "3": true
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "html",
+  "text": "1&nbsp;Y 2&nbsp;N 3&nbsp;Y",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": false,
+    "3": true
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "html",
+  "text": "<p>Yes</p>",
+  "itemCount": 3,
+  "expected": {
+   "answers": {},
+   "blanket": true
+  }
+ },
+ {
+  "category": "html",
+  "text": "<p>Y&nbsp;</p>",
+  "itemCount": 3,
+  "expected": {
+   "answers": {},
+   "blanket": true
+  }
+ },
+ {
+  "category": "html",
+  "text": "1Y<br>2N<br>3Y",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": false,
+    "3": true
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "html",
+  "text": "<b>1</b> Y <b>2</b> N <b>3</b> Y",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": false,
+    "3": true
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "html",
+  "text": "<div>1 - yes</div><div>2 - no</div><div>3 - yes</div>",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": false,
+    "3": true
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "html",
+  "text": "1 Y 2 N 3 Y",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": false,
+    "3": true
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "contradiction",
+  "text": "1Y 1N",
+  "itemCount": 3,
+  "expected": null
+ },
+ {
+  "category": "contradiction",
+  "text": "1Y 2N 2Y 3Y",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "3": true
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "contradiction",
+  "text": "1 no wait yes",
+  "itemCount": 3,
+  "expected": null
+ },
+ {
+  "category": "contradiction",
+  "text": "1 yes, actually no, let me check",
+  "itemCount": 3,
+  "expected": null
+ },
+ {
+  "category": "hedge",
+  "text": "1 probably yes",
+  "itemCount": 3,
+  "expected": null
+ },
+ {
+  "category": "hedge",
+  "text": "2 not sure",
+  "itemCount": 3,
+  "expected": null
+ },
+ {
+  "category": "hedge",
+  "text": "1 maybe",
+  "itemCount": 3,
+  "expected": null
+ },
+ {
+  "category": "hedge",
+  "text": "1 TBD 2 TBD",
+  "itemCount": 3,
+  "expected": null
+ },
+ {
+  "category": "hedge-q",
+  "text": "1 Y?",
+  "itemCount": 3,
+  "expected": null
+ },
+ {
+  "category": "hedge-q",
+  "text": "1Y? 2N? not sure",
+  "itemCount": 3,
+  "expected": null
+ },
+ {
+  "category": "hedge-q",
+  "text": "2 no?",
+  "itemCount": 3,
+  "expected": null
+ },
+ {
+  "category": "hedge-trailing",
+  "text": "1 yes I think, need to double check",
+  "itemCount": 3,
+  "expected": null
+ },
+ {
+  "category": "hedge-trailing",
+  "text": "1 Y (probably)",
+  "itemCount": 3,
+  "expected": null
+ },
+ {
+  "category": "hedge-trailing",
+  "text": "1 yes-ish",
+  "itemCount": 3,
+  "expected": null
+ },
+ {
+  "category": "hedge-trailing",
+  "text": "1 - Y/N, didn't come up",
+  "itemCount": 3,
+  "expected": null
+ },
+ {
+  "category": "no-phrase",
+  "text": "2: no idea",
+  "itemCount": 3,
+  "expected": null
+ },
+ {
+  "category": "no-phrase",
+  "text": "2 no clue yet",
+  "itemCount": 3,
+  "expected": null
+ },
+ {
+  "category": "no-phrase",
+  "text": "1 no comment from the candidate",
+  "itemCount": 3,
+  "expected": null
+ },
+ {
+  "category": "na",
+  "text": "3 - N/A",
+  "itemCount": 3,
+  "expected": null
+ },
+ {
+  "category": "na",
+  "text": "3 n/a",
+  "itemCount": 3,
+  "expected": null
+ },
+ {
+  "category": "no-phrase",
+  "text": "1: yes 2: no idea 3: yes",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "3": true
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "na",
+  "text": "1 Y 2 N 3 N/A",
+  "itemCount": 3,
+  "expected": {
+   "answers": {
+    "1": true,
+    "2": false
+   },
+   "blanket": null
+  }
+ },
+ {
+  "category": "negation",
+  "text": "not 1",
+  "itemCount": 3,
+  "expected": null
+ },
+ {
+  "category": "negation",
+  "text": "1 is not a yes",
+  "itemCount": 3,
+  "expected": null
+ },
+ {
+  "category": "negation",
+  "text": "Can't say 1 yes yet",
+  "itemCount": 3,
+  "expected": null
+ },
+ {
+  "category": "negation",
+  "text": "Not 1Y yet — still waiting on references",
+  "itemCount": 3,
+  "expected": null
+ },
+ {
+  "category": "negation",
+  "text": "Haven't confirmed 1 yes or no",
+  "itemCount": 3,
+  "expected": null
+ },
+ {
+  "category": "negation",
+  "text": "Not yet",
+  "itemCount": 3,
+  "expected": null
+ },
+ {
+  "category": "negation",
+  "text": "No, not yet",
+  "itemCount": 3,
+  "expected": null
+ },
+ {
+  "category": "prose-number",
+  "text": "he had 1 no-show",
+  "itemCount": 3,
+  "expected": null
+ },
+ {
+  "category": "prose-number",
+  "text": "2 yrs at Stripe",
+  "itemCount": 3,
+  "expected": null
+ },
+ {
+  "category": "prose-number",
+  "text": "spoke to them 3 times, no red flags",
+  "itemCount": 3,
+  "expected": null
+ },
+ {
+  "category": "prose-number",
+  "text": "Only 2y in healthcare, will dig in on the call",
+  "itemCount": 3,
+  "expected": null
+ },
+ {
+  "category": "prose-number",
+  "text": "3y experience leading teams",
+  "itemCount": 3,
+  "expected": null
+ },
+ {
+  "category": "prose-number",
+  "text": "Called 10/2 - no answer, left VM",
+  "itemCount": 3,
+  "expected": null
+ },
+ {
+  "category": "prose-number",
+  "text": "Called 9/3 no answer",
+  "itemCount": 3,
+  "expected": null
+ },
+ {
+  "category": "prose-number",
+  "text": "Round 2: no feedback yet from the panel",
+  "itemCount": 3,
+  "expected": null
+ },
+ {
+  "category": "prose-number",
+  "text": "Reference 1: yes, would rehire. Reference 2: no response yet.",
+  "itemCount": 3,
+  "expected": null
+ },
+ {
+  "category": "prose-number",
+  "text": "Moved to stage 3 - yes, HM approved",
+  "itemCount": 3,
+  "expected": null
+ },
+ {
+  "category": "prose-number",
+  "text": "Top 3 candidate, no doubt",
+  "itemCount": 3,
+  "expected": null
+ },
+ {
+  "category": "prose-number",
+  "text": "Offer accepted. Start date 1 Nov",
+  "itemCount": 3,
+  "expected": null
+ },
+ {
+  "category": "prose-number",
+  "text": "Start date: Nov 2, no relocation needed",
+  "itemCount": 3,
+  "expected": null
+ },
+ {
+  "category": "prose-number",
+  "text": "Start date Nov 2 - no relocation needed",
+  "itemCount": 3,
+  "expected": null
+ },
+ {
+  "category": "prose-number",
+  "text": "Needs 2 weeks notice",
+  "itemCount": 3,
+  "expected": null
+ },
+ {
+  "category": "prose-number",
+  "text": "Has 2 offers, no rush to decide",
+  "itemCount": 3,
+  "expected": null
+ },
+ {
+  "category": "prose-number",
+  "text": "Ref check: 2 of 3 done, no concerns",
+  "itemCount": 3,
+  "expected": null
+ },
+ {
+  "category": "prose-number",
+  "text": "Scheduled panel for 3 PM",
+  "itemCount": 3,
+  "expected": null
+ },
+ {
+  "category": "non-answer",
+  "text": "N/A",
+  "itemCount": 3,
+  "expected": null
+ },
+ {
+  "category": "non-answer",
+  "text": "n/a",
+  "itemCount": 3,
+  "expected": null
+ },
+ {
+  "category": "non-answer",
+  "text": "skip",
+  "itemCount": 3,
+  "expected": null
+ },
+ {
+  "category": "non-answer",
+  "text": "?",
+  "itemCount": 3,
+  "expected": null
+ },
+ {
+  "category": "non-answer",
+  "text": "Y?",
+  "itemCount": 3,
+  "expected": null
+ },
+ {
+  "category": "non-answer",
+  "text": "yes, I'll ask them in the screen",
+  "itemCount": 3,
+  "expected": null
+ },
+ {
+  "category": "non-answer",
+  "text": "Going to confirm this next week",
+  "itemCount": 3,
+  "expected": null
+ },
+ {
+  "category": "non-answer",
+  "text": "no idea, chasing the hiring manager",
+  "itemCount": 3,
+  "expected": null
+ },
+ {
+  "category": "non-answer",
+  "text": "Yes and no",
+  "itemCount": 3,
+  "expected": null
+ },
+ {
+  "category": "non-answer",
+  "text": "Thanks Sam",
+  "itemCount": 3,
+  "expected": null
+ },
+ {
+  "category": "non-answer",
+  "text": "👍",
+  "itemCount": 3,
+  "expected": null
+ },
+ {
+  "category": "non-answer",
+  "text": "ok",
+  "itemCount": 3,
+  "expected": null
+ },
+ {
+  "category": "non-answer",
+  "text": "Will check",
+  "itemCount": 3,
+  "expected": null
+ },
+ {
+  "category": "non-answer",
+  "text": "Mostly yes",
+  "itemCount": 3,
+  "expected": null
+ },
+ {
+  "category": "non-answer",
+  "text": "No idea",
+  "itemCount": 3,
+  "expected": null
+ }
+]

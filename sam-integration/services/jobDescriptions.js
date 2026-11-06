@@ -23,7 +23,7 @@
  */
 import { createHash } from 'node:crypto';
 import { ENDPOINTS, SAM_CUSTOM_FIELDS, SAM_JOB_FIELDS } from '../../shared/ashby-contract.js';
-import { post as defaultPost } from '../endpoints/client.js';
+import { post as defaultPost, postAll } from '../endpoints/client.js';
 
 /**
  * A job we cannot score, told apart from a job we simply have not pulled yet.
@@ -325,6 +325,12 @@ export function jobBriefForEngine(jobId) {
  *   tick by reading it straight back — you will conclude the client did nothing.
  */
 export const ENROLMENT_FIELD = SAM_JOB_FIELDS.grading.name;
+/**
+ * `job.list` with the status asked for by name. Verified live: the filter is honoured
+ * (["Draft"] returns exactly the draft; an unknown status is refused with invalid_input).
+ * Closed jobs cannot receive new applications, so reading them is wasted budget.
+ */
+const JOB_LIST_BODY = { limit: 100, status: ['Open'] };
 
 /**
  * Reads the enrolled set from Ashby and replaces whatever we held.
@@ -334,16 +340,22 @@ export const ENROLMENT_FIELD = SAM_JOB_FIELDS.grading.name;
  *
  * @returns {Promise<{enrolled: string[], checked: number, field: string|null}>}
  */
-export async function syncEnrolmentFromAshby({ post = defaultPost } = {}) {
+export async function syncEnrolmentFromAshby({
+  post = defaultPost,
+  // Every page. A single page of 100 silently dropped every job past it.
+  listJobs = post === defaultPost
+    ? () => postAll(ENDPOINTS.listJobs, JOB_LIST_BODY)
+    : () => post(ENDPOINTS.listJobs, JOB_LIST_BODY),
+} = {}) {
   const fields = (await post(ENDPOINTS.listCustomFields, {})) ?? [];
   const flag = fields.find((f) => f.title === ENROLMENT_FIELD && !f.isArchived);
   if (!flag) return { enrolled: [], checked: 0, field: null };
 
-  const jobs = (await post(ENDPOINTS.listJobs, { limit: 100 })) ?? [];
+  const jobs = (await listJobs()) ?? [];
   const enrolled = [];
 
   for (const job of jobs) {
-    // Closed jobs cannot receive new applications, so reading them is wasted budget.
+    // The filter above already asks for Open; this keeps a fake or a changed default honest.
     if (job.status && job.status !== 'Open') continue;
     const full = await post(ENDPOINTS.jobInfo, { id: job.id });
     const on = (full?.customFields ?? []).find((f) => f.id === flag.id)?.value === true;

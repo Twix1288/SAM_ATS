@@ -29,7 +29,13 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { syncEnrolmentFromAshby, isEnrolled } from '../sam-integration/services/jobDescriptions.js';
 import { BAND_TAGS, bandTagFor, isUnrecognisedVerdict } from '../sam-integration/endpoints/candidate.addTag.js';
-import { refFor, readReply, parseAnswer, composeAcknowledgementHtml, composeFollowUpHtml } from '../sam-integration/delivery/followUp.js';
+import { refFor, readReplies, parseAnswer } from '../sam-integration/delivery/followUp.js';
+
+/** One asked set of `n` questions, printed on note `noteId`. */
+const askedOn = (noteId, n, at = null) => [{
+  noteId, at, questions: Array.from({ length: n }, (_, i) => ({ n: i + 1, id: `q${i + 1}`, label: `Q${i + 1}` })),
+}];
+import { composeAcknowledgement } from '../sam-integration/delivery/acknowledge.js';
 import { fetchSnapshotPdf } from '../sam-integration/sam/client.js';
 import { snapshotFromSamPayload } from '../sam-integration/ingest/samPayload.js';
 import SAM_EXAMPLE from '../docs/sam-snapshot-payload-example.json' with { type: 'json' };
@@ -763,11 +769,14 @@ describe('retrying a write that is not idempotent', () => {
       'the check belongs on the retry, not the first attempt');
   });
 
-  test('a failed verify does not block the retry', () => {
+  test('a failed verify stops the retry rather than appending blind', () => {
+    // This used to retry anyway, on the reasoning that losing the write was worse than losing
+    // the protection. Stress-tested, that produced two and three copies of the same scorecard
+    // whenever Ashby was slow — and Ashby has no note delete. A write that is NOT repeated is
+    // not lost: the ledger marks the surface failed and the next pass delivers it.
     const src = readFileSync('sam-integration/endpoints/client.js', 'utf8');
-    // Losing the protection is bad; losing the write because the check errored is worse.
-    const block = /if \(attempt > 1 && verify\) \{[\s\S]*?\n    \}/.exec(src)[0];
-    assert.match(block, /catch/);
+    const block = /if \(attempt > 1 && verify[^{]*\{[\s\S]*?\n    \}/.exec(src)[0];
+    assert.match(block, /catch[\s\S]*outcomeUnknown = true[\s\S]*throw unknown/);
   });
 });
 
@@ -1519,10 +1528,11 @@ describe('The pass gates every row before spending anything', () => {
         app(1),
         app(2, { status: 'Archived' }),
         app(3, { status: 'Hired' }),
+        app(4, { status: 'Lead' }),
       ],
     });
     assert.equal(pass.delivered, 1);
-    assert.equal(pass.notActive, 2);
+    assert.equal(pass.notActive, 3);
     assert.deepEqual(seen, ['cand-1'],
       'grading an archived candidate spends the engine and puts a Snapshot on someone already rejected');
   });
@@ -1927,9 +1937,13 @@ describe('job description resolution', () => {
   });
 
   test('a closed job is never read, and never enrolled', async () => {
-    const post = async (endpoint) => {
+    const post = async (endpoint, body) => {
       if (endpoint === ENDPOINTS.listCustomFields) return [{ id: 'f1', title: 'Sam Grading', isArchived: false }];
-      if (endpoint === ENDPOINTS.listJobs) return [{ id: 'j1', title: 'Closed role', status: 'Closed' }];
+      if (endpoint === ENDPOINTS.listJobs) {
+        // Verified live: the status filter is honoured, so Closed jobs are never even listed.
+        assert.deepEqual(body.status, ['Open']);
+        return [{ id: 'j1', title: 'Closed role', status: 'Closed' }];
+      }
       throw new Error('job.info must not be called for a closed job — it cannot receive applications');
     };
     assert.deepEqual((await syncEnrolmentFromAshby({ post })).enrolled, []);
@@ -2178,9 +2192,11 @@ describe('job description resolution', () => {
       { id: 'x', createdAt: '2026-01-01T11:00:00Z', content: 'Spoke to the hiring manager', author: { id: 'u1' } },
       { id: 'a', createdAt: '2026-01-01T12:00:00Z', content: '1Y 2N', author: { id: 'u2', firstName: 'Dana' } },
     ];
-    const got = readReply(notes, ref, 2, 'sam-bot');
-    assert.equal(got.answers.get(1), true);
-    assert.equal(got.answers.get(2), false);
+    const replies = readReplies(notes, { ref, history: askedOn('q', 2), selfId: 'sam-bot' });
+    assert.equal(replies.find((r) => r.noteId === 'x').parsed, null, 'conversation is not an answer');
+    const got = replies.find((r) => r.parsed);
+    assert.equal(got.parsed.answers.get(1), true);
+    assert.equal(got.parsed.answers.get(2), false);
     assert.equal(got.by.firstName, 'Dana', 'who answered is part of the record');
   });
 
@@ -2192,7 +2208,7 @@ describe('job description resolution', () => {
       // everything confirmed.
       { id: 'q2', createdAt: '2026-01-01T11:00:00Z', content: 'Y', author: { id: 'sam-bot' } },
     ];
-    assert.equal(readReply(notes, ref, 2, 'sam-bot'), null);
+    assert.deepEqual(readReplies(notes, { ref, history: askedOn('q', 2), selfId: 'sam-bot' }), []);
   });
 
   test('prose containing "yes" is not an answer', () => {
@@ -2202,24 +2218,30 @@ describe('job description resolution', () => {
     assert.equal(parseAnswer('Going to confirm this next week', 2), null);
     assert.equal(parseAnswer('no idea, chasing the hiring manager', 2), null);
 
-    // What a real answer looks like.
-    assert.equal(parseAnswer('Y', 2).blanket, true);
-    assert.equal(parseAnswer('no', 2).blanket, false);
+    // What a real answer looks like. An unnumbered one names Sam: a bare "Yes" in a feed is
+    // usually somebody answering a colleague.
+    assert.equal(parseAnswer('Sam Y', 2).blanket, true);
+    assert.equal(parseAnswer('Sam, no', 2).blanket, false);
+    assert.equal(parseAnswer('Y', 2), null);
     assert.equal(parseAnswer('1 yes 2 no', 2).answers.get(2), false);
   });
 
-  test('an out-of-range item number is ignored', () => {
-    const got = parseAnswer('1Y 7Y', 2);
-    assert.equal(got.answers.get(1), true);
-    assert.equal(got.answers.has(7), false, 'there is no item 7 to confirm');
+  test('an item number nobody was shown voids the whole reply', () => {
+    // Somebody answering item 7 of a two-item list is looking at a different list, so their
+    // "1" is not necessarily our 1 either. Reading the half that fits would record it anyway.
+    assert.equal(parseAnswer('1Y 7Y', 2), null);
+    assert.equal(parseAnswer('1Y 2N', 2).answers.get(2), false);
   });
 
   test('the acknowledgement names who answered', () => {
-    const items = [{ label: 'Health-services context' }, { label: 'P&L accountability' }];
-    const html = composeAcknowledgementHtml({
+    const by = { firstName: 'Dana', lastName: 'Reed' };
+    const html = composeAcknowledgement({
       candidateName: 'Jane',
-      openItems: items,
-      reply: { answers: new Map([[1, true], [2, false]]), blanket: null, by: { firstName: 'Dana', lastName: 'Reed' } },
+      answered: [
+        { label: 'Health-services context', confirmed: true, by },
+        { label: 'P&L accountability', confirmed: false, by },
+      ],
+      ref: 'sam:abc123',
     });
     assert.match(html, /Dana Reed/, 'an item marked confirmed with no attribution is worse than an open one');
     assert.match(html, /✅.*Health-services/);
@@ -2294,21 +2316,22 @@ describe('job description resolution', () => {
     // The scorecard prints the first ASK_LIMIT open items; Sam often returns five. Reading a
     // reply against all five would let a bare "Y" mark two items confirmed that the person
     // was never shown — attributed to them by name, on a hiring record.
-    const ref = 'sam:zz1111';
+    const ref = 'sam:ff1111';
     const notes = [
       { id: 'q', createdAt: '2026-01-01T00:00:00Z', author: { id: 'sam-bot' }, content: `open ${ref}` },
       { id: 'a', createdAt: '2026-01-02T00:00:00Z', author: { id: 'human' }, content: '4Y' },
     ];
-    assert.equal(readReply(notes, ref, ASK_LIMIT, 'sam-bot'), null,
+    assert.equal(readReplies(notes, { ref, history: askedOn('q', ASK_LIMIT), selfId: 'sam-bot' })[0].parsed, null,
       'item 4 was never on the note, so answering it answers nothing');
 
     // The visible items still work normally.
     const seen = [notes[0], { ...notes[1], content: '2N' }];
-    assert.equal(readReply(seen, ref, ASK_LIMIT, 'sam-bot').answers.get(2), false);
+    assert.equal(readReplies(seen, { ref, history: askedOn('q', ASK_LIMIT), selfId: 'sam-bot' })[0].parsed.answers.get(2), false);
 
-    const src = readFileSync('sam-integration/delivery/followUp.js', 'utf8');
-    assert.match(src, /Math\.min\(itemCount, ASK_LIMIT\)/,
-      'the reader must cap to what the writer printed, from the same constant');
+    // The reader resolves against the RECORDED set, and only ASK_LIMIT are ever recorded.
+    const src = readFileSync('sam-integration/delivery/pipeline.js', 'utf8');
+    assert.match(src, /\.slice\(0, ASK_LIMIT\)/,
+      'what is recorded as asked must be capped to what the writer printed, from the same constant');
   });
 
   test('our own "Reply 1Y 2N" hint is never read as somebody\'s answer', () => {
@@ -2319,16 +2342,22 @@ describe('job description resolution', () => {
     // the direction that does damage.
     const ref = 'sam:4b3bff';
     const question = { id: 'q', createdAt: '2026-01-01T00:00:00Z', author: { id: 'sam' }, content: `asked ${ref}` };
-    const ourHint = { id: 'ours', createdAt: '2026-01-02T00:00:00Z', author: null,
+    // Dated before the question: a note of ours with no recorded set ABOVE a reply is now a
+    // reason to skip the reply rather than guess which questions it answered.
+    const ourHint = { id: 'ours', createdAt: '2025-12-31T00:00:00Z', author: null,
       content: `Found out since? Reply 1Y 2N on this note. ${ref}` };
+    // The bare example, which DOES parse, and carries no author for the author check to catch.
+    const bareHint = { id: 'ours2', createdAt: '2025-12-31T01:00:00Z', author: null, content: `1Y 2N ${ref}` };
     const human = { id: 'h', createdAt: '2026-01-03T00:00:00Z', author: { id: 'human' }, content: '1N 2N 3N' };
 
-    assert.equal(parseAnswer(ourHint.content, 3).answers.get(1), true,
-      'the hint really does parse as an answer — that is why the guard exists');
+    // Two layers now. The whole-note rule means the sentence no longer parses at all...
+    assert.equal(parseAnswer(ourHint.content, 3), null);
+    // ...but the example on its own still would, which is why the reference guard stays.
+    assert.equal(parseAnswer('1Y 2N', 3).answers.get(1), true);
 
-    const got = readReply([question, ourHint, human], ref, 3, null);
-    assert.equal(got.noteId, 'h', 'the human reply must win, not our own instruction');
-    assert.equal(got.answers.get(1), false);
+    const got = readReplies([question, ourHint, bareHint, human], { ref, history: askedOn('q', 3, question.createdAt) });
+    assert.deepEqual(got.map((r) => r.noteId), ['h'], 'the human reply must win, not our own instruction');
+    assert.equal(got[0].parsed.answers.get(1), false);
   });
 
   test('a reply to LAST month\'s questions is not read as an answer to this month\'s', () => {
@@ -2344,11 +2373,16 @@ describe('job description resolution', () => {
       { id: 'q-oct', createdAt: '2026-10-10T00:00:00Z', author: { id: 'sam' }, content: `new questions ${ref}` },
     ];
 
-    // Unscoped, September's answer is returned for October's questions.
-    assert.equal(readReply(notes, ref, 3, 'sam').noteId, 'a-sep');
+    // Each reply is resolved against the set printed on the note it follows. September's
+    // answer belongs to September's questions — never to October's, which nobody has answered.
+    const sep = { noteId: 'q-sep', at: '2026-09-02T00:00:00Z', questions: [{ n: 1, id: 'sep-1' }, { n: 2, id: 'sep-2' }, { n: 3, id: 'sep-3' }] };
+    const oct = { noteId: 'q-oct', at: '2026-10-10T00:00:00Z', questions: [{ n: 1, id: 'oct-1' }, { n: 2, id: 'oct-2' }, { n: 3, id: 'oct-3' }] };
+    const read = readReplies(notes, { ref, history: [sep, oct] });
+    assert.deepEqual(read.map((r) => [r.noteId, r.questions[0].id]), [['a-sep', 'sep-1']]);
 
-    // Scoped to when the current set was asked, there is simply no answer yet.
-    assert.equal(readReply(notes, ref, 3, 'sam', { after: '2026-10-10T00:00:00Z' }), null,
+    // And with only October on file — rows that predate keeping the history, recorded by when
+    // rather than by note id — there is simply no answer yet.
+    assert.deepEqual(readReplies(notes, { ref, history: [{ ...oct, noteId: null, at: '2026-10-10T00:00:00.040Z' }] }), [],
       'nobody has answered the questions that are actually on the record');
   });
 
@@ -2472,7 +2506,10 @@ describe('job description resolution', () => {
     process.env.SAM_CONVERSATIONS = `/tmp/sam-collect-${Date.now()}.jsonl`;
     resetConversations();
 
-    const askedAt = '2026-10-10T00:00:00Z';
+    // Relative, not a fixed date: a conversation quiet for 14 days is closed before its feed
+    // is read, so a hardcoded 2026-10-10 started failing on 2026-10-24 by the calendar alone.
+    const askedAt = new Date(Date.now() - 2 * 3_600_000).toISOString();
+    const repliedAt = new Date(Date.now() - 3_600_000).toISOString();
     recordAsked({
       candidateId: 'c9', jobId: 'j9', ref: 'sam:abcdef', at: askedAt,
       questions: [
@@ -2483,7 +2520,7 @@ describe('job description resolution', () => {
 
     const notes = [
       { id: 'q', createdAt: askedAt, author: { id: 'sam' }, content: 'questions sam:abcdef' },
-      { id: 'reply', createdAt: '2026-10-10T09:00:00Z', author: { id: 'human', firstName: 'Dana', lastName: 'Reed' }, content: '1Y 2N' },
+      { id: 'reply', createdAt: repliedAt, author: { id: 'human', firstName: 'Dana', lastName: 'Reed' }, content: '1Y 2N' },
     ];
 
     const posted = [];
@@ -2495,14 +2532,15 @@ describe('job description resolution', () => {
 
     const rows = [{ candidateId: 'c9', jobId: 'j9', applicationId: 'a9', snapshot: { candidate: { name: 'Jamar Herzog' } } }];
 
-    const first = await collectReplies({ rows, write: true, post: fakePost });
+    const listNotes = async () => notes;
+    const first = await collectReplies({ rows, write: true, post: fakePost, listNotes });
     assert.equal(first.recorded, 1, 'the reply must be recorded');
     assert.ok(posted.includes('/candidate.createNote'), 'and acknowledged on the record');
 
     // The whole reason this is safe to schedule: running it again must be a no-op, not a
     // second acknowledgement note on a real person's record every time cron fires.
     const outcomes = [];
-    const second = await collectReplies({ rows, write: true, post: fakePost, onResult: (r) => outcomes.push(r.outcome) });
+    const second = await collectReplies({ rows, write: true, post: fakePost, listNotes, onResult: (r) => outcomes.push(r.outcome) });
     assert.equal(second.recorded, 0);
     assert.deepEqual(outcomes, [REPLY.alreadyRecorded]);
 
@@ -2638,7 +2676,8 @@ describe('Ashby client, against the real response shapes', () => {
   test('postAll refuses to return a truncated list as though it were complete', async () => {
     // A server that always says "more available" must not produce a silent partial.
     stub([{ status: 200, json: { success: true, results: [{ id: 1 }], moreDataAvailable: true, nextCursor: 'x' } }]);
-    await assert.rejects(() => postAll('/application.list', {}, { cap: 3 }), /did not stop paginating/);
+    // Caught on the second sighting of the same cursor now, not after `cap` pages of it.
+    await assert.rejects(() => postAll('/application.list', {}, { cap: 3 }), /same cursor twice|did not stop paginating/);
   });
 
   test('the envelope is available when a caller needs the pagination keys', async () => {

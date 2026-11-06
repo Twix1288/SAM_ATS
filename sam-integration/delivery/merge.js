@@ -20,6 +20,7 @@
 import { setSamScores } from '../endpoints/customField.setValue.js';
 import { createSnapshotNote } from '../endpoints/candidate.createNote.js';
 import { repoint, lookupAll } from './ledger.js';
+import { repointConversations } from './conversation.js';
 
 export const MERGE_OUTCOME = {
   resynced: 'resynced',
@@ -54,6 +55,14 @@ export async function reconcileMerge({
   steps.push(step('Re-point the ledger', true,
     `${movedAll.length} delivery${movedAll.length === 1 ? '' : 's'} · `
     + `${sourceCandidateId.slice(0, 8)} → ${destinationCandidateId.slice(0, 8)}`));
+
+  // The open questions and the answers already given move with the person, so a reply on the
+  // surviving record is read rather than waited for on an id that no longer exists.
+  const conversations = repointConversations(sourceCandidateId, destinationCandidateId);
+  if (conversations.length) {
+    steps.push(step('Re-point the questions', true,
+      `${conversations.length} conversation${conversations.length === 1 ? '' : 's'} moved`));
+  }
 
   // The application may survive the merge unchanged; prefer the id the webhook gives us.
   const targetApplication = applicationId ?? moved.applicationId;

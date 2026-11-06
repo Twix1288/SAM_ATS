@@ -19,8 +19,8 @@
  * than merely unlikely under a concurrent sweep.
  */
 
-import { appendFileSync, readFileSync, existsSync, mkdirSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { readFileSync, existsSync } from 'node:fs';
+import { appendRow } from './files.js';
 
 /** `${candidateId}:${jobId}` -> delivery record */
 const byCandidateJob = new Map();
@@ -95,8 +95,7 @@ export function record(entry) {
   byCandidateJob.set(keyOf(entry.candidateId, entry.jobId), saved);
 
   try {
-    mkdirSync(dirname(LEDGER_FILE), { recursive: true });
-    appendFileSync(LEDGER_FILE, `${JSON.stringify(saved)}\n`);
+    appendRow(LEDGER_FILE, saved);
   } catch {
     // A ledger we cannot persist is a ledger that will re-deliver after a restart. The
     // delivery itself already succeeded, so throwing here would be worse — but the caller
@@ -160,8 +159,7 @@ export function recordFailure({ candidateId, jobId, detail }) {
   };
   byCandidateJob.set(keyOf(candidateId, jobId), saved);
   try {
-    mkdirSync(dirname(LEDGER_FILE), { recursive: true });
-    appendFileSync(LEDGER_FILE, `${JSON.stringify(saved)}\n`);
+    appendRow(LEDGER_FILE, saved);
   } catch { /* the pass already reported it; losing the count is not worth throwing over */ }
   return saved;
 }
@@ -279,6 +277,9 @@ export function repoint(sourceCandidateId, destinationCandidateId) {
     byCandidateJob.delete(keyOf(sourceCandidateId, entry.jobId));
     const next = { ...entry, candidateId: destinationCandidateId, mergedFrom: sourceCandidateId };
     byCandidateJob.set(keyOf(destinationCandidateId, entry.jobId), next);
+    // Written down, not only held: in memory alone, a restart put the delivery back on the
+    // id that no longer exists, and reply collection kept reading that one.
+    try { appendRow(LEDGER_FILE, next); } catch { /* the in-memory move still holds for this run */ }
     moved.push(next);
   }
   return moved;

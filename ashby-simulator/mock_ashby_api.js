@@ -10,7 +10,7 @@
  * stripped in the demo is more honest than pretending it all survives.
  */
 import http from 'node:http';
-import { writeFileSync, mkdirSync } from 'node:fs';
+import { writeFileSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomUUID, createHash } from 'node:crypto';
@@ -55,7 +55,7 @@ const CUSTOM_FIELDS = db.CUSTOM_FIELDS;
  */
 const SURVEY = join(HERE, '..', 'data', 'survey_agree.com_business_development_representative.xlsx');
 for (const r of loadPool(SURVEY)) {
-  db.seedApplicant({
+  const seeded = db.seedApplicant({
     responseHash: r.responseHash,
     name: r.name,
     email: r.email,
@@ -64,7 +64,30 @@ for (const r of loadPool(SURVEY)) {
     resume: r.resume,
     attachments: r.attachments,
     appliedAt: '2025-12-11T00:00:00.000Z',
+    talentPoolConsent: consentFor(r.responseHash),
   });
+  // The résumé's bytes, from the local cache, so file.info → /files/:id serves a real file.
+  const cached = cachedResume(r);
+  if (seeded.resumeFileId && cached) db.putUploadHandle(`blob:${seeded.resumeFileId}`, { bytes: readFileSync(cached) });
+}
+
+/**
+ * Who ticked "Let Sam consider me for other roles". Fixed by response hash, so the demo shows
+ * the same people every run: about two in five said Yes, the rest said No.
+ */
+function consentFor(hash) {
+  return createHash('sha256').update(String(hash)).digest()[0] % 5 < 2;
+}
+
+/** `.cache/resumes/<row>_<name>` — the same files the walkthrough reads. Null when not cached. */
+function cachedResume(r) {
+  const dir = join(HERE, '..', '.cache', 'resumes');
+  const prefix = `${String(r.rowNumber).padStart(2, '0')}_`;
+  const norm = (n) => String(n).toLowerCase().replace(/[^a-z0-9.]+/g, '_');
+  let mine = [];
+  try { mine = readdirSync(dir).filter((f) => f.startsWith(prefix)); } catch { return null; }
+  const pick = mine.find((f) => norm(f.slice(prefix.length)) === norm(r.resume?.name ?? '')) ?? mine[0];
+  return pick ? join(dir, pick) : null;
 }
 
 /**
@@ -259,13 +282,19 @@ const READS = {
   [ENDPOINTS.listApplications]: () => ok(db.listApplications().map(db.expandApplication)),
   [ENDPOINTS.applicationInfo]: (b) => {
     const a = db.getApplication(b.id ?? b.applicationId);
-    return a ? ok(db.expandApplication(a)) : fail(`No application exists with id ${b.id ?? b.applicationId}.`);
+    if (!a) return fail(`No application exists with id ${b.id ?? b.applicationId}.`);
+    return ok((b.expand ?? []).includes('applicationFormSubmissions') ? db.applicationWithForm(a) : db.expandApplication(a));
   },
   [ENDPOINTS.listNotes]: (b) => {
     const id = b.candidateId ?? b.id;
     return db.getCandidate(id) ? ok(db.listNotes(id)) : fail(`No candidate exists with id ${id}.`);
   },
   [ENDPOINTS.fileInfo]: (b) => {
+    // Ashby's real call: the opaque handle in, a short-lived url out.
+    if (b.fileHandle) {
+      const byHandle = db.getFileByHandle(b.fileHandle);
+      return byHandle ? ok({ url: `http://localhost:${PORT}/files/${byHandle.id}` }) : fail('invalid_input');
+    }
     const f = db.getFile(b.id ?? b.fileId);
     return f ? ok(f) : fail(`No file exists with id ${b.id ?? b.fileId}.`);
   },

@@ -67,19 +67,26 @@ if (existsSync(ledgerFile)) {
     onResult: (r) => {
       if (r.outcome === REPLY.waiting || r.outcome === REPLY.notAsked
         || r.outcome === REPLY.alreadyRecorded) return;
-      const who = [r.reply?.by?.firstName, r.reply?.by?.lastName].filter(Boolean).join(' ') || 'a reviewer';
-      if (r.outcome === REPLY.unparseable) {
-        console.log(`  ${Y}${r.name.padEnd(22)}${O}${D}a reply that answers nothing — left open${O}`);
+      if (r.outcome === REPLY.failed) {
+        console.log(`  ${R}${r.name.padEnd(22)}${O}${D}could not read the feed — ${String(r.error).slice(0, 60)}${O}`);
         return;
       }
-      console.log(`  ${G}${r.name.padEnd(22)}${O}${who} answered ${r.resolved.length} of ${r.asked}`
+      for (const u of r.unread ?? []) {
+        const who = [u.by?.firstName, u.by?.lastName].filter(Boolean).join(' ') || 'a reviewer';
+        console.log(`  ${Y}${r.name.padEnd(22)}${O}${D}${who}'s note did not read as an answer — left open${O}`);
+      }
+      if (!r.answered?.length) return;
+      const who = [...new Set(r.answered.map((a) => [a.by?.firstName, a.by?.lastName].filter(Boolean).join(' ') || 'a reviewer'))].join(' and ');
+      console.log(`  ${G}${r.name.padEnd(22)}${O}${who} answered ${r.answered.length} of ${r.asked}`
         + `${r.outcome === REPLY.recorded ? '' : `${D} (dry run — not recorded)${O}`}`);
-      for (const a of r.resolved) console.log(`      ${a.confirmed ? '✅' : '❌'} ${D}${a.label}${O}`);
+      for (const a of r.answered) console.log(`      ${a.confirmed ? '✅' : '❌'} ${D}${a.label}${O}`);
     },
   });
+  if (replies.locked) console.log(`  ${Y}another pass is recording replies right now — skipped here${O}`);
   const nothing = !replies.recorded && !replies.read && !replies.unparseable;
   console.log(`  ${D}${nothing ? 'nothing new' : `${replies.recorded || replies.read} answered`}`
-    + `${replies.waiting ? ` · ${replies.waiting} still waiting on a reply` : ''}${O}`);
+    + `${replies.waiting ? ` · ${replies.waiting} still waiting on a reply` : ''}`
+    + `${replies.failed ? ` · ${replies.failed} could not be read, retried next pass` : ''}${O}`);
 }
 
 // ── 3. register each job with Sam ────────────────────────────────────────────

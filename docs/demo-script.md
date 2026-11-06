@@ -174,6 +174,37 @@ grading isn't flattering everybody."
 
 ---
 
+## Scene 8 — The candidate opts into other roles (30s, if asked)
+
+**Show:** `docs/talent-pool-opt-in.html` — the six-step flow.
+
+**Click:** **Aditya Alapati** → the Details card shows **Other roles: Yes**, read straight off
+his application form. (Any candidate showing **No** is one who will not be sent.)
+
+**Run:** with the simulator up (`npm run ashby`):
+
+```
+ASHBY_API_URL=http://localhost:3001 npm run talent-pool
+```
+
+**Say:** "This one is the candidate's choice, not the company's. One Yes/No question on the
+application form. Twenty-three of these forty-one said Yes — each gets a profile built from
+their answers and their own résumé, ready for Sam's talent pool. The other eighteen said No,
+and nothing about them goes anywhere."
+
+**Then open** one file in `.sam/talent-pool-preview/` — that is exactly what Sam receives.
+No IP address, no hiring team, nothing about whether they were rejected.
+
+**If asked "what happens when they change their mind, or get merged or deleted?"** — the next
+run handles all three on its own: a later No takes them out, a merge moves them to the
+surviving candidate, a deletion in Ashby deletes them from the pool once Ashby confirms it.
+
+> Sending is the one step that waits on Sam: the talent-pool endpoint isn't live yet, so
+> this runs as a dry run. Say so if asked — don't run `--send`. The contract Sam needs to
+> accept is `docs/talent-pool-contract.md`.
+
+---
+
 ## The five records that are clean top to bottom
 
 Use any of these freely — every surface on them is current:

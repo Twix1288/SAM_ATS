@@ -76,7 +76,7 @@ export const ids = {
  * Seeds one applicant exactly as Ashby would hold them at the moment of applying.
  * Deliberately takes only identity and the uploaded resume — no scores.
  */
-export function seedApplicant({ responseHash, name, email, location, linkedin, resume, attachments = [], appliedAt }) {
+export function seedApplicant({ responseHash, name, email, location, linkedin, resume, attachments = [], appliedAt, talentPoolConsent }) {
   const candidateId = ids.candidateFor(responseHash);
   const applicationId = ids.applicationFor(responseHash);
 
@@ -85,7 +85,8 @@ export function seedApplicant({ responseHash, name, email, location, linkedin, r
     if (!doc) return null;
     const id = stableId(`file:${responseHash}:${doc.name}`);
     const handle = {
-      id, name: doc.name, url: doc.url,
+      // `handle` is the opaque string file.info wants; the id alone is refused, as in Ashby.
+      id, name: doc.name, url: doc.url, handle: `fh_${id}`,
       contentType: doc.name.endsWith('.docx')
         ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
         : 'application/pdf',
@@ -123,9 +124,30 @@ export function seedApplicant({ responseHash, name, email, location, linkedin, r
     currentInterviewStage: { id: REVIEW_STAGE.id, title: REVIEW_STAGE.title, type: REVIEW_STAGE.type },
     createdAt: appliedAt,
     customFields: [],
+    formSubmission: formFor({ responseHash, name, email, linkedin, resumeId: resumeFileHandle?.id, talentPoolConsent }),
   });
 
-  return { candidateId, applicationId };
+  return { candidateId, applicationId, resumeFileId: resumeFileHandle?.id ?? null };
+}
+
+/** The application form this person filled in, shaped as application.info expands it. */
+export const TALENT_POOL_QUESTION = 'Let Sam consider me for other roles';
+function formFor({ responseHash, name, email, linkedin, resumeId, talentPoolConsent }) {
+  const field = (path, title, type) => ({ isRequired: false, field: { id: stableId(`field:${path}`), path, title, type } });
+  const fields = [
+    field('_systemfield_name', 'Name', 'String'),
+    field('_systemfield_email', 'Email', 'Email'),
+    field('_systemfield_resume', 'Resume', 'File'),
+    field('linkedin_profile', 'LinkedIn Profile', 'Url'),
+  ];
+  const submittedValues = { _systemfield_name: name, _systemfield_email: email, _systemfield_resume: resumeId ?? null };
+  if (linkedin) submittedValues.linkedin_profile = linkedin;
+  // Ashby generates a custom question's path; the wording is what the client typed.
+  if (talentPoolConsent !== undefined) {
+    fields.push(field('cq_sam_other_roles', TALENT_POOL_QUESTION, 'Boolean'));
+    submittedValues.cq_sam_other_roles = talentPoolConsent;
+  }
+  return { id: stableId(`submission:${responseHash}`), formDefinition: { sections: [{ fields }] }, submittedValues };
 }
 
 // ── reads, shaped the way the matching Ashby endpoints return ────────────────
@@ -136,12 +158,23 @@ export const listApplications = () => [...applications.values()];
 export const getApplication = (id) => applications.get(id) ?? null;
 export const listNotes = (candidateId) => notesByCandidate.get(candidateId) ?? [];
 export const getFile = (id) => filesById.get(id) ?? null;
+export const getFileByHandle = (handle) => [...filesById.values()].find((f) => f.handle === handle) ?? null;
 
 /** An application with its candidate and custom field values resolved for display. */
 export function expandApplication(app) {
+  const { formSubmission, ...row } = app;
   const candidate = candidates.get(app.candidateId);
   const values = Object.fromEntries(app.customFields.map((v) => [v.title, v.value]));
-  return { ...app, candidate, customFieldValues: values };
+  return { ...row, candidate, job: { id: JOB.id, title: JOB.title }, customFieldValues: values };
+}
+
+/** application.info with `expand: ["applicationFormSubmissions"]`, as the live API returns it. */
+export function applicationWithForm(app) {
+  return {
+    ...expandApplication(app),
+    resumeFileHandle: candidates.get(app.candidateId)?.resumeFileHandle ?? null,
+    applicationFormSubmissions: app.formSubmission ? [app.formSubmission] : [],
+  };
 }
 
 // ── writes, called only by the API handlers ──────────────────────────────────
@@ -188,7 +221,9 @@ export function addNote(candidateId, { type, value, author = 'Sam' }) {
   if (!candidates.has(candidateId)) return null;
   const note = {
     id: randomUUID(),
-    createdAt: new Date(0).toISOString(),
+    // Real time, as Ashby stamps it. Every note used to read 1970, so nothing could be ordered
+    // after anything else and no reply could ever be read back against the simulator.
+    createdAt: new Date().toISOString(),
     author,
     content: { type, value },
   };

@@ -10,16 +10,19 @@
     "sam": "node --env-file-if-exists=.env scripts/sam-run.js",
     "trigger": "node ashby-simulator/trigger_application.js",
     "canvas": "node scripts/build-canvas.js ashby-simulator/output/canvas.html",
-    "test": "node --test --test-skip-pattern=\"live-ashby\" \"test/*.test.js\"",
+    "test": "node --import ./test/isolate-state.js --test --test-skip-pattern=\"live-ashby\" \"test/*.test.js\"",
     "package": "bash scripts/package.sh",
     "preflight": "bash scripts/preflight.sh",
-    "test:live": "node --test test/live-ashby.test.js",
+    "test:live": "node --env-file-if-exists=.env --import ./test/isolate-state.js --test test/live-ashby.test.js test/live-replies.test.js",
     "verify:live": "node scripts/verify-live.js",
     "jobs": "node scripts/jobs.js",
     "sweep": "node scripts/sweep-once.js",
-    "followup": "node --env-file-if-exists=.env scripts/sam-followup.js"
+    "followup": "node --env-file-if-exists=.env scripts/sam-followup.js",
+    "talent-pool": "node --env-file-if-exists=.env scripts/talent-pool.js",
+    "consent": "node --env-file-if-exists=.env sam-integration/consentServer.js"
   },
   "dependencies": {
+    "nodemailer": "10.2.1",
     "pdf-lib": "^1.17.1"
   }
 }

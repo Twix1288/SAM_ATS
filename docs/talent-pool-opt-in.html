@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sam Talent Pool Opt-In</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<style>
+/* Layout: one screenshot-sized sheet. The six-step flow across the top, then the three things people ask: what the candidate sees, what Sam gets, what is proven. */
+:root {
+  --bg: #f3f5f8;
+  --sheet: #ffffff;
+  --ink: #17212c;
+  --muted: #5d6b7a;
+  --line: #dfe4ea;
+  --accent: #2f55d4;
+  --accent-soft: #e8eefc;
+  --yes: #17794f;
+  --yes-soft: #e3f4ec;
+  --no: #b4441c;
+  --no-soft: #fbeae3;
+  --wait: #9a6a00;
+  --wait-soft: #fbf1d9;
+  --off: #8794a3;
+  --off-soft: #eef1f4;
+  --sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f141a; --sheet: #161d25; --ink: #e6ebf1; --muted: #9aa7b5; --line: #29333e;
+    --accent: #7d9bff; --accent-soft: #1d2747; --yes: #5ccf98; --yes-soft: #15302a;
+    --no: #f08c63; --no-soft: #3a2119; --wait: #e8b84a; --wait-soft: #33290f;
+    --off: #7c8896; --off-soft: #1f2730; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f141a; --sheet: #161d25; --ink: #e6ebf1; --muted: #9aa7b5; --line: #29333e;
+  --accent: #7d9bff; --accent-soft: #1d2747; --yes: #5ccf98; --yes-soft: #15302a;
+  --no: #f08c63; --no-soft: #3a2119; --wait: #e8b84a; --wait-soft: #33290f;
+  --off: #7c8896; --off-soft: #1f2730; color-scheme: dark;
+}
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--sans); font-size: 15px; line-height: 1.45; }
+.wrap { max-width: 1180px; margin: 0 auto; padding-block: 28px 36px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.sheet { background: var(--sheet); border: 1px solid var(--line); border-radius: 14px; padding: 28px; display: grid; gap: 28px; }
+
+header { display: grid; gap: 6px; }
+.eyebrow { font: 500 12px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+h1 { margin: 0; font-size: 28px; line-height: 1.15; font-weight: 700; text-wrap: balance; letter-spacing: -.01em; }
+.lede { margin: 0; color: var(--muted); max-width: 74ch; }
+h2 { margin: 0 0 12px; font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+
+/* the flow */
+.flow { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 22px; }
+.step { position: relative; border: 1px solid var(--line); border-radius: 10px; padding: 12px; display: grid; gap: 6px; align-content: start; background: var(--sheet); min-width: 0; }
+.step::after { content: "→"; position: absolute; right: -18px; top: 26px; color: var(--muted); font-size: 16px; }
+.step:last-child::after { content: none; }
+.n { font: 600 11px var(--mono); color: var(--accent); letter-spacing: .05em; }
+.who { font: 500 11px var(--mono); text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.step b { font-size: 14.5px; line-height: 1.25; }
+.step p { margin: 0; font-size: 12.5px; color: var(--muted); }
+.state { justify-self: start; margin-top: 2px; font: 500 11px/1.6 var(--mono); padding: 0 7px; border-radius: 4px; }
+.built { color: var(--yes); background: var(--yes-soft); }
+.setup { color: var(--accent); background: var(--accent-soft); }
+.waiting { color: var(--wait); background: var(--wait-soft); }
+.step.us { border-color: var(--yes); }
+
+.honest { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+.case { border-left: 3px solid var(--line); padding: 2px 0 2px 12px; display: grid; gap: 3px; min-width: 0; }
+.case b { font-size: 13.5px; }
+.case span { font-size: 12.5px; color: var(--muted); }
+.case.out { border-color: var(--no); }
+.case.keep { border-color: var(--yes); }
+.case.retry { border-color: var(--wait); }
+
+.demo { border-top: 1px solid var(--line); padding-top: 18px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.demo-step { display: grid; gap: 4px; min-width: 0; }
+.demo-step .n { font: 600 11px var(--mono); color: var(--accent); }
+.demo-step b { font-size: 13.5px; }
+.demo-step code { font: 12px var(--mono); background: var(--off-soft); color: var(--ink); padding: 3px 6px; border-radius: 5px; overflow-wrap: anywhere; justify-self: start; }
+.demo-step span { font-size: 12.5px; color: var(--muted); }
+
+/* lower band */
+.lower { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.3fr) minmax(0, 1fr); gap: 26px; align-items: start; }
+
+.form { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.form-head { padding: 10px 14px; border-bottom: 1px solid var(--line); font: 12px var(--mono); color: var(--muted); }
+.q { padding: 10px 14px; display: grid; gap: 4px; }
+.q + .q { border-top: 1px dashed var(--line); }
+.q label { font-size: 13px; font-weight: 600; }
+.q .input { height: 28px; border: 1px solid var(--line); border-radius: 6px; }
+.q.ours { background: var(--accent-soft); }
+.yn { display: flex; gap: 8px; }
+.yn span { padding: 3px 14px; border: 1px solid var(--line); border-radius: 6px; font-size: 13px; background: var(--sheet); }
+.yn .on { border-color: var(--accent); background: var(--accent); color: var(--sheet); font-weight: 600; }
+.form-note { margin: 8px 0 0; font-size: 12.5px; color: var(--muted); }
+
+.lists { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
+.list { border-radius: 10px; padding: 12px 14px; }
+.list.send { background: var(--yes-soft); }
+.list.keep { background: var(--no-soft); }
+.list h3 { margin: 0 0 8px; font-size: 13px; }
+.send h3 { color: var(--yes); }
+.keep h3 { color: var(--no); }
+.list ul { margin: 0; padding-left: 16px; display: grid; gap: 3px; font-size: 13px; }
+.list code { font: 12px var(--mono); }
+
+.proof { display: grid; gap: 10px; }
+.row { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: baseline; border-bottom: 1px solid var(--line); padding-bottom: 8px; }
+.row:last-child { border-bottom: 0; padding-bottom: 0; }
+.big { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; min-width: 56px; }
+.big.y { color: var(--yes); }
+.row span { font-size: 13px; color: var(--muted); }
+.row span b { color: var(--ink); font-weight: 600; }
+
+
+/* graphs */
+figure { margin: 0; }
+figcaption { margin-top: 8px; font-size: 12.5px; color: var(--muted); max-width: 90ch; }
+.fig-scroll { overflow-x: auto; }
+.g { display: block; width: 100%; height: auto; min-width: 720px; color: var(--muted); }
+.g text { font-family: var(--sans); font-size: 12.5px; fill: var(--ink); }
+.g .t { font-weight: 600; }
+.g .sub { font-size: 11px; fill: var(--muted); }
+.g .el { font: 500 11px var(--mono); fill: var(--muted); }
+.g .lane { font: 500 11px var(--mono); fill: var(--muted); letter-spacing: .06em; }
+.g .edge { stroke: currentColor; stroke-width: 1.4; fill: none; }
+.g .edge.dash { stroke-dasharray: 5 4; }
+.g .sep { stroke: var(--line); stroke-width: 1; }
+.g .node { fill: var(--sheet); stroke: var(--line); stroke-width: 1.2; }
+.g .us { fill: var(--sheet); stroke: var(--accent); stroke-width: 1.4; }
+.g .dec { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.2; }
+.g .ok { fill: var(--yes-soft); stroke: var(--yes); stroke-width: 1.2; }
+.g .out { fill: var(--no-soft); stroke: var(--no); stroke-width: 1.2; }
+.g .none { fill: var(--off-soft); stroke: var(--off); stroke-width: 1.2; }
+.g .wait { fill: var(--wait-soft); stroke: var(--wait); stroke-width: 1.2; }
+.g .samside { stroke-dasharray: 5 4; }
+.g .frame { fill: none; stroke: var(--line); stroke-width: 1.2; stroke-dasharray: 4 4; }
+.g .tick { stroke: var(--line); }
+
+@media (max-width: 980px) {
+  .flow { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .step:nth-child(3)::after { content: none; }
+  .honest { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .demo { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .lower { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 560px) {
+  .sheet { padding: 18px; }
+  h1 { font-size: 23px; }
+  .flow { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  .step::after { content: "↓"; right: auto; left: 16px; top: auto; bottom: -19px; }
+  .step:nth-child(3)::after { content: "↓"; }
+  .lists { grid-template-columns: minmax(0, 1fr); }
+  .honest, .demo { grid-template-columns: minmax(0, 1fr); }
+}
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <div class="sheet">
+    <header>
+      <div class="eyebrow">Sam × Ashby · talent pool</div>
+      <h1>Candidates who opt in are graded for every role, not just the one they applied to</h1>
+      <p class="lede">The candidate decides, with one Yes/No question on the application form. If they say Yes, Sam keeps their profile and grades what they’re good and bad at, so other roles can find them later. If they say No or never see the question, nothing about them leaves Ashby for the pool.</p>
+    </header>
+
+    <section>
+      <h2>How it works</h2>
+      <div class="flow">
+        <div class="step">
+          <span class="n">1</span><span class="who">Company · once</span>
+          <b>Adds the question to its application form</b>
+          <p>“Let Sam consider me for other roles”, Yes/No, in Ashby’s form editor.</p>
+          <span class="state setup">One-time setup</span>
+        </div>
+        <div class="step">
+          <span class="n">2</span><span class="who">Candidate</span>
+          <b>Applies and ticks Yes</b>
+          <p>Their choice, on their own application. Nobody ticks it for them.</p>
+          <span class="state setup">In Ashby</span>
+        </div>
+        <div class="step us">
+          <span class="n">3</span><span class="who">Sam integration</span>
+          <b>Reads the answer off the form</b>
+          <p>Each application read once, ever. Only a real Yes counts.</p>
+          <span class="state built">Built · production-ready</span>
+        </div>
+        <div class="step us">
+          <span class="n">4</span><span class="who">Sam integration</span>
+          <b>Builds their profile</b>
+          <p>Who they are, what they answered, the résumé they sent with it.</p>
+          <span class="state built">Built · production-ready</span>
+        </div>
+        <div class="step">
+          <span class="n">5</span><span class="who">Sam</span>
+          <b>Stores it in the talent pool</b>
+          <p>One profile per person per company. A second application updates it.</p>
+          <span class="state waiting">Needs Sam endpoint</span>
+        </div>
+        <div class="step">
+          <span class="n">6</span><span class="who">Sam</span>
+          <b>Grades strengths and gaps</b>
+          <p>Graded on the person, not one job, so other roles can match them.</p>
+          <span class="state waiting">Sam’s grading</span>
+        </div>
+      </div>
+    </section>
+
+
+    <section>
+      <h2>The decision, for every application</h2>
+      <figure><div class="fig-scroll"><svg class="g" viewBox="0 0 980 724" role="img" aria-label="Decision flow for one application: only a Yes on the form, with no newer No, builds a profile and sends it to Sam; No, never asked and a newer No send nothing; a No from someone in the pool removes them; failed sends retry three times then alert a person; merges and deletions are cleaned up every run."><defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="currentColor"/></marker></defs><rect class="node" x="125" y="16" width="250" height="48" rx="8"/><text class="t" x="250.0" y="37.0" text-anchor="middle">An application in Ashby</text><text class="sub" x="250.0" y="53.0" text-anchor="middle">every run lists them all</text><polyline class="edge" points="250,64 250,90" marker-end="url(#ah)"/><polygon class="dec" points="250,90 365,128 250,166 135,128"/><text class="t" x="250" y="125" text-anchor="middle">Does the form ask</text><text class="t" x="250" y="141" text-anchor="middle">the question?</text><polyline class="edge" points="365,128 470,128" marker-end="url(#ah)"/><text class="el" x="417" y="120" text-anchor="middle">No</text><rect class="none" x="470" y="106" width="230" height="44" rx="8"/><text class="t" x="585.0" y="125.0" text-anchor="middle">Never asked</text><text class="sub" x="585.0" y="141.0" text-anchor="middle">nothing sent</text><polyline class="edge" points="250,166 250,192" marker-end="url(#ah)"/><text class="el" x="260" y="184" text-anchor="start">Yes</text><polygon class="dec" points="250,192 365,230 250,268 135,230"/><text class="t" x="250" y="227" text-anchor="middle">Did they answer</text><text class="t" x="250" y="243" text-anchor="middle">Yes?</text><polyline class="edge" points="365,230 470,230" marker-end="url(#ah)"/><text class="el" x="417" y="222" text-anchor="middle">No</text><polygon class="dec" points="585,192 700,230 585,268 470,230"/><text class="t" x="585" y="227" text-anchor="middle">Are they in the</text><text class="t" x="585" y="243" text-anchor="middle">pool already?</text><polyline class="edge" points="700,230 760,230" marker-end="url(#ah)"/><text class="el" x="730" y="222" text-anchor="middle">Yes</text><rect class="out" x="760" y="208" width="200" height="44" rx="8"/><text class="t" x="860.0" y="227.0" text-anchor="middle">Taken out of the pool</text><text class="sub" x="860.0" y="243.0" text-anchor="middle">DELETE sent to Sam</text><polyline class="edge" points="585,268 585,296" marker-end="url(#ah)"/><text class="el" x="595" y="287" text-anchor="start">No</text><rect class="none" x="470" y="296" width="230" height="44" rx="8"/><text class="t" x="585.0" y="315.0" text-anchor="middle">Declined</text><text class="sub" x="585.0" y="331.0" text-anchor="middle">nothing sent</text><polyline class="edge" points="250,268 250,332" marker-end="url(#ah)"/><text class="el" x="260" y="304" text-anchor="start">Yes</text><polygon class="dec" points="250,332 365,370 250,408 135,370"/><text class="t" x="250" y="367" text-anchor="middle">Did they say No</text><text class="t" x="250" y="383" text-anchor="middle">more recently?</text><polyline class="edge" points="365,370 760,370" marker-end="url(#ah)"/><text class="el" x="417" y="362" text-anchor="middle">Yes</text><rect class="none" x="760" y="348" width="200" height="44" rx="8"/><text class="t" x="860.0" y="367.0" text-anchor="middle">Their newest No stands</text><text class="sub" x="860.0" y="383.0" text-anchor="middle">nothing sent</text><polyline class="edge" points="250,408 250,436" marker-end="url(#ah)"/><text class="el" x="260" y="427" text-anchor="start">No</text><rect class="us" x="125" y="436" width="250" height="48" rx="8"/><text class="t" x="250.0" y="457.0" text-anchor="middle">Build their profile</text><text class="sub" x="250.0" y="473.0" text-anchor="middle">allowlist: who, answers, résumé</text><polyline class="edge" points="250,484 250,512" marker-end="url(#ah)"/><rect class="us" x="125" y="512" width="250" height="48" rx="8"/><text class="t" x="250.0" y="533.0" text-anchor="middle">Send to Sam</text><text class="sub" x="250.0" y="549.0" text-anchor="middle">PUT /talent-pool/profiles</text><polyline class="edge" points="375,536 470,536" marker-end="url(#ah)"/><text class="el" x="422" y="528" text-anchor="middle">fails</text><rect class="wait" x="470" y="514" width="230" height="44" rx="8"/><text class="t" x="585.0" y="533.0" text-anchor="middle">Retry on the next run</text><text class="sub" x="585.0" y="549.0" text-anchor="middle">up to 3 times</text><polyline class="edge" points="700,536 760,536" marker-end="url(#ah)"/><text class="el" x="730" y="528" text-anchor="middle">3rd time</text><rect class="wait" x="760" y="514" width="200" height="44" rx="8"/><text class="t" x="860.0" y="533.0" text-anchor="middle">Alert a person</text><text class="sub" x="860.0" y="549.0" text-anchor="middle">no longer retried</text><polyline class="edge" points="250,560 250,588" marker-end="url(#ah)"/><text class="el" x="260" y="579" text-anchor="start">stored</text><rect class="ok" x="125" y="588" width="250" height="48" rx="8"/><text class="t" x="250.0" y="609.0" text-anchor="middle">In Sam’s talent pool</text><text class="sub" x="250.0" y="625.0" text-anchor="middle">one profile per person</text><polyline class="edge" points="250,636 250,664" marker-end="url(#ah)"/><text class="el" x="260" y="655" text-anchor="start">Sam</text><rect class="ok samside" x="125" y="664" width="250" height="48" rx="8"/><text class="t" x="250.0" y="685.0" text-anchor="middle">Graded on strengths and gaps</text><text class="sub" x="250.0" y="701.0" text-anchor="middle">then matched to other roles</text><rect class="frame" x="465" y="590" width="505" height="128" rx="10"/><text class="lane" x="481" y="611">EVERY RUN ALSO CHECKS</text><rect class="node" x="480" y="624" width="190" height="36" rx="8"/><text class="t" x="575.0" y="646.0" text-anchor="middle">Merged in Ashby</text><polyline class="edge" points="670,642 760,642" marker-end="url(#ah)"/><text class="el" x="715" y="634" text-anchor="middle">old key out</text><rect class="out" x="760" y="624" width="200" height="36" rx="8"/><text class="t" x="860.0" y="646.0" text-anchor="middle">Moved to the survivor</text><rect class="node" x="480" y="672" width="190" height="36" rx="8"/><text class="t" x="575.0" y="694.0" text-anchor="middle">Deleted in Ashby</text><polyline class="edge" points="670,690 760,690" marker-end="url(#ah)"/><text class="el" x="715" y="682" text-anchor="middle">confirmed</text><rect class="out" x="760" y="672" width="200" height="36" rx="8"/><text class="t" x="860.0" y="694.0" text-anchor="middle">Removed from the pool</text></svg></div><figcaption>Every application takes exactly one path, once. Only one route reaches Sam: a Yes, with no newer No. Grey ends send nothing, red ends take a profile out, amber ends retry and then ask for a person. The dashed box is Sam’s side.</figcaption></figure>
+    </section>
+
+    <section>
+      <h2>Who talks to whom</h2>
+      <figure><div class="fig-scroll"><svg class="g" viewBox="0 0 980 316" role="img" aria-label="Swimlanes: the candidate ticks Yes and Ashby saves it; the integration reads the form with application.info, fetches the candidate and résumé with candidate.info and file.info for Yes answers only, builds the profile and sends it to Sam with PUT, or DELETE to take someone out; Sam stores and grades it."><defs><marker id="bh" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="currentColor"/></marker></defs><line class="sep" x1="0" y1="80" x2="980" y2="80"/><line class="sep" x1="0" y1="160" x2="980" y2="160"/><line class="sep" x1="0" y1="240" x2="980" y2="240"/><text class="lane" x="10" y="44">CANDIDATE</text><text class="lane" x="10" y="124">ASHBY</text><text class="lane" x="10" y="204">THIS INTEGRATION</text><text class="lane" x="10" y="284">SAM</text><rect class="node" x="160" y="16" width="160" height="48" rx="8"/><text class="t" x="240.0" y="37.0" text-anchor="middle">Ticks Yes</text><text class="sub" x="240.0" y="53.0" text-anchor="middle">on the application form</text><polyline class="edge" points="240,64 240,100" marker-end="url(#bh)"/><text class="el" x="248" y="86" text-anchor="start">submits</text><rect class="node" x="160" y="100" width="160" height="40" rx="8"/><text class="t" x="240.0" y="124.0" text-anchor="middle">Saves the answer</text><rect class="node" x="370" y="96" width="170" height="48" rx="8"/><text class="t" x="455.0" y="117.0" text-anchor="middle">Application + form</text><text class="sub" x="455.0" y="133.0" text-anchor="middle">read by id</text><rect class="us" x="370" y="176" width="170" height="48" rx="8"/><text class="t" x="455.0" y="197.0" text-anchor="middle">Reads the form</text><text class="sub" x="455.0" y="213.0" text-anchor="middle">once per application</text><polyline class="edge" points="455,176 455,144" marker-end="url(#bh)"/><text class="el" x="463" y="165" text-anchor="start">application.info</text><polyline class="edge" points="540,200 585,200" marker-end="url(#bh)"/><rect class="node" x="585" y="96" width="170" height="48" rx="8"/><text class="t" x="670.0" y="117.0" text-anchor="middle">Candidate + résumé</text><text class="sub" x="670.0" y="133.0" text-anchor="middle">Yes only</text><rect class="us" x="585" y="176" width="170" height="48" rx="8"/><text class="t" x="670.0" y="197.0" text-anchor="middle">Builds the profile</text><text class="sub" x="670.0" y="213.0" text-anchor="middle">allowlist only</text><polyline class="edge" points="670,176 670,144" marker-end="url(#bh)"/><text class="el" x="678" y="165" text-anchor="start">candidate.info · file.info</text><polyline class="edge" points="755,200 800,200" marker-end="url(#bh)"/><rect class="us" x="800" y="176" width="165" height="48" rx="8"/><text class="t" x="882.5" y="197.0" text-anchor="middle">Sends</text><text class="sub" x="882.5" y="213.0" text-anchor="middle">retries up to 3</text><polyline class="edge" points="850,224 850,256" marker-end="url(#bh)"/><text class="el" x="842" y="245" text-anchor="end">PUT</text><polyline class="edge dash" points="915,224 915,256" marker-end="url(#bh)"/><text class="el" x="923" y="245" text-anchor="start">DELETE</text><rect class="ok samside" x="800" y="256" width="165" height="48" rx="8"/><text class="t" x="882.5" y="277.0" text-anchor="middle">Stores and grades</text><text class="sub" x="882.5" y="293.0" text-anchor="middle">endpoint not live yet</text></svg></div><figcaption>Every arrow is a real call. Ashby is only ever read; the one write goes to Sam: PUT to store a profile, DELETE (dashed) when someone says No later, is merged or is deleted. The résumé is fetched only for a Yes.</figcaption></figure>
+    </section>
+
+    <section>
+      <h2>Keeps the pool honest, every run, with no one watching</h2>
+      <div class="honest">
+        <div class="case keep"><b>Said No, or never asked</b><span>Nothing is sent. They’re graded only for the job they applied to, as today.</span></div>
+        <div class="case out"><b>Says No later</b><span>Their newest answer wins. They’re taken back out of the pool.</span></div>
+        <div class="case out"><b>Merged in Ashby</b><span>Moved to the surviving candidate. The old profile is removed.</span></div>
+        <div class="case out"><b>Deleted in Ashby</b><span>Deleted from the pool, but only after Ashby confirms it’s gone.</span></div>
+        <div class="case retry"><b>A send fails</b><span>Retried on the next run, up to 3 times, then a person is alerted.</span></div>
+      </div>
+    </section>
+
+    <div class="lower">
+      <section>
+        <h2>What the candidate sees</h2>
+        <div class="form">
+          <div class="form-head">Application · Sales Account Executive</div>
+          <div class="q"><label>Name</label><div class="input"></div></div>
+          <div class="q"><label>Resume</label><div class="input"></div></div>
+          <div class="q ours">
+            <label>Let Sam consider me for other roles</label>
+            <div class="yn"><span class="on">Yes</span><span>No</span></div>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <h2>What Sam gets</h2>
+        <div class="lists">
+          <div class="list send">
+            <h3>Sent, on a Yes</h3>
+            <ul>
+              <li>Name, email, phone, links, location</li>
+              <li>Their answers to the form’s questions</li>
+              <li>The résumé they submitted, with a checksum</li>
+              <li>When and where they said Yes</li>
+              <li>Which role they were applying for</li>
+            </ul>
+          </div>
+          <div class="list keep">
+            <h3>Never sent</h3>
+            <ul>
+              <li>IP address and browser</li>
+              <li>Hiring team and recruiter</li>
+              <li>Whether they were rejected, and why</li>
+              <li>The company’s private fields and tags</li>
+              <li>Sam’s own earlier Snapshots</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <h2>Proven, 5 Nov</h2>
+        <div class="proof">
+          <div class="row"><span class="big y">23</span><span><b>of 41 demo applicants ticked Yes</b> and had a full profile built, résumé included. The other 18 said No and nothing was built.</span></div>
+          <div class="row"><span class="big">47</span><span><b>live sandbox applications read</b>. None has the question yet, so all 47 correctly came back “never asked”.</span></div>
+          <div class="row"><span class="big">0</span><span><b>re-reads on the next pass</b>. Every application is remembered, and a failed send is retried instead.</span></div>
+          <div class="row"><span class="big">41</span><span><b>demo checks pass</b>, including four for the talent pool.</span></div>
+        </div>
+      </section>
+    </div>
+
+    <section>
+      <h2>What the real runs did</h2>
+      <figure><div class="fig-scroll"><svg class="g" viewBox="0 0 980 172" role="img" aria-label="Bar chart of real runs: demo first run 23 said Yes and 18 said No out of 41; demo second run 41 already handled with nothing re-read or re-sent; live sandbox 47 applications, all never asked."><line class="tick" x1="210" y1="12" x2="210" y2="150"/><text class="sub" x="210" y="166" text-anchor="middle">0</text><line class="tick" x1="360" y1="12" x2="360" y2="150"/><text class="sub" x="360" y="166" text-anchor="middle">10</text><line class="tick" x1="510" y1="12" x2="510" y2="150"/><text class="sub" x="510" y="166" text-anchor="middle">20</text><line class="tick" x1="660" y1="12" x2="660" y2="150"/><text class="sub" x="660" y="166" text-anchor="middle">30</text><line class="tick" x1="810" y1="12" x2="810" y2="150"/><text class="sub" x="810" y="166" text-anchor="middle">40</text><text class="t" x="196" y="39" text-anchor="end">Demo · first run</text><rect class="ok" x="210" y="20" width="345" height="28" rx="4"/><text x="220" y="39">23 said Yes · profile built</text><rect class="none" x="555" y="20" width="270" height="28" rx="4"/><text x="565" y="39">18 said No · nothing</text><text class="t" x="196" y="85" text-anchor="end">Demo · second run</text><rect class="none" x="210" y="66" width="615" height="28" rx="4"/><text x="220" y="85">41 already handled · 0 forms re-read · 0 sent again</text><text class="t" x="196" y="131" text-anchor="end">Live Ashby sandbox</text><rect class="none" x="210" y="112" width="705" height="28" rx="4"/><text x="220" y="131">47 never asked · no form has the question yet</text></svg></div><figcaption>Real runs on 5 November, drawn to scale (applications). The second demo run proves each form is read once: nothing re-read, nothing re-sent. The live sandbox proves nobody is sent without the question being on their form.</figcaption></figure>
+    </section>
+
+    <section class="demo">
+      <div class="demo-step"><span class="n">DEMO 1</span><b>Start the Ashby stand-in</b><code>npm run ashby</code></div>
+      <div class="demo-step"><span class="n">DEMO 2</span><b>Open a candidate</b><span>Details shows <b>Other roles: Yes</b>, read straight off their application form.</span></div>
+      <div class="demo-step"><span class="n">DEMO 3</span><b>Run the pass</b><code>ASHBY_API_URL=http://localhost:3001 npm run talent-pool</code></div>
+      <div class="demo-step"><span class="n">DEMO 4</span><b>Open what Sam receives</b><code>.sam/talent-pool-preview/</code></div>
+    </section>
+  </div>
+</div>
+</body>
+</html>

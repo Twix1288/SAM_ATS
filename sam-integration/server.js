@@ -168,13 +168,33 @@ async function processApplication({ webhookActionId, data }) {
   };
 }
 
-const server = http.createServer(async (req, res) => {
+/** A path segment, or null when it is not valid percent-encoding. */
+const decoded = (segment) => { try { return decodeURIComponent(segment); } catch { return null; } };
+
+/** Deliveries being processed right now, by webhook id and by application. */
+const inFlight = new Set();
+
+/**
+ * Nothing a request does may take the process down. An unauthenticated GET for
+ * `/dossier/%E0%A4%A` threw URIError out of this handler and killed the server — for every
+ * other request, including webhooks Ashby would then retry into a dead port.
+ */
+const server = http.createServer((req, res) => {
+  handle(req, res).catch((err) => {
+    bad('request failed', err.stack ?? err.message);
+    if (!res.headersSent) send(res, 500, { error: 'Internal error.' });
+    else res.destroy();
+  });
+});
+
+async function handle(req, res) {
   const path = new URL(req.url, `http://localhost:${PORT}`).pathname;
 
   // The deep link Sam writes into the Ashby note resolves here. This is the hosted
   // page placement — the only version that keeps the audio and stays live.
   if (req.method === 'GET' && path.startsWith('/dossier/')) {
-    const wanted = decodeURIComponent(path.slice('/dossier/'.length));
+    const wanted = decoded(path.slice('/dossier/'.length));
+    if (wanted === null) return send(res, 400, { error: 'Malformed path.' });
     const entry = scored.find((e) => slug(e.response.name) === wanted);
     if (!entry) {
       res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' });
@@ -199,7 +219,8 @@ const server = http.createServer(async (req, res) => {
 
   // The walkthrough surface: every version of the Snapshot on one page, built live.
   if (req.method === 'GET' && path.startsWith('/canvas/')) {
-    const wanted = decodeURIComponent(path.slice('/canvas/'.length));
+    const wanted = decoded(path.slice('/canvas/'.length));
+    if (wanted === null) return send(res, 400, { error: 'Malformed path.' });
     const target = scored.find((e) => slug(e.response.name) === wanted);
     if (!target) {
       res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' });
@@ -289,7 +310,20 @@ const server = http.createServer(async (req, res) => {
     }
   }
 
-  // 4. Acknowledge fast, then process.
+  // 4. One at a time per delivery and per application. Ashby re-sends an event whose 200 it
+  // has not seen yet, and those copies arrive WHILE the first is still being processed — five
+  // concurrent copies put five identical scorecards on one person's record. A copy that finds
+  // the work in progress is told to come back (non-2xx, so Ashby retries), by which time the
+  // dedupe above answers it. A 200 here would end Ashby's retries even if the first then failed.
+  const keys = [`delivery:${envelope.webhookActionId}`, `application:${envelope.data.application.id}`];
+  if (keys.some((k) => inFlight.has(k))) {
+    warn('already being processed — asked Ashby to retry', envelope.webhookActionId.slice(0, 8));
+    res.setHeader('retry-after', '30');
+    return send(res, 409, { received: true, inProgress: true, error: 'This delivery is already being processed.' });
+  }
+  for (const k of keys) inFlight.add(k);
+
+  // 5. Process.
   try {
     const result = await processApplication(envelope);
     deliveries.remember(envelope.webhookActionId, result);
@@ -318,8 +352,10 @@ const server = http.createServer(async (req, res) => {
     }
     bad('processing failed', err.message);
     return send(res, 500, { error: err.message });
+  } finally {
+    for (const k of keys) inFlight.delete(k);
   }
-});
+}
 
 server.listen(PORT, () => {
   log(`listening on :${PORT}`, `POST /webhooks/applicationSubmit`);

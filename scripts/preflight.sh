@@ -81,6 +81,13 @@ TF=$(echo "$T" | sed -n 's/.*# fail \([0-9]*\).*/\1/p')
 echo
 echo "${CYAN}Both halves${OFF}"
 
+# Its own state. A rehearsal against the simulator used to write simulator candidates into
+# the ledger and conversations a live `npm run sam` reads, which then polled Ashby for people
+# who do not exist.
+PF_STATE=$(mktemp -d "${TMPDIR:-/tmp}/sam-preflight.XXXXXX")
+export SAM_LEDGER="$PF_STATE/ledger.jsonl" SAM_CONVERSATIONS="$PF_STATE/conversations.jsonl" \
+  SAM_ALERT_LOG="$PF_STATE/alerts.jsonl"
+
 npm run ashby >/tmp/pf_ashby.log 2>&1 & disown
 wait_for_port 3001
 npm run serve >/tmp/pf_sam.log   2>&1 & disown
@@ -276,6 +283,33 @@ NCID=$(curl -s -X POST http://localhost:3001/application.list -H "$AUTH" -H 'con
 NCOUNT=$(curl -s -X POST http://localhost:3001/candidate.listNotes -H "$AUTH" -H 'content-type: application/json' -d "{\"candidateId\":\"$NCID\"}" \
   | node -pe "JSON.parse(require('fs').readFileSync(0)).results.length")
 [ "$NCOUNT" = "1" ] && ok "write applied, response dropped, still 1 note" || bad "$NCOUNT notes"
+
+# ── talent pool: the candidate's own "consider me for other roles" tick ─────
+echo
+echo "${CYAN}Talent pool${OFF}"
+TP_DIR=$(mktemp -d)
+TP_OUT=$(ASHBY_API_URL=http://localhost:3001 SAM_TALENT_POOL="$TP_DIR/pool.jsonl" SAM_TALENT_POOL_PREVIEW="$TP_DIR/preview" \
+  node scripts/talent-pool.js 2>&1 | sed 's/\x1b\[[0-9;]*m//g')
+TP_YES=$(echo "$TP_OUT" | sed -n 's/.* \([0-9]*\) said Yes.*/\1/p')
+TP_NO=$(echo "$TP_OUT" | sed -n 's/^ *\([0-9]*\) said No.*/\1/p')
+TP_SEEN=$(echo "$TP_OUT" | sed -n 's/^ *\([0-9]*\) applications.*/\1/p')
+
+step "only the candidates who ticked Yes are picked"
+[ "${TP_YES:-0}" -gt 0 ] && [ "${TP_NO:-0}" -gt 0 ] && [ $((TP_YES + TP_NO)) = "${TP_SEEN:-x}" ] \
+  && ok "$TP_YES said Yes · $TP_NO said No · of $TP_SEEN" || bad "yes=$TP_YES no=$TP_NO seen=$TP_SEEN"
+
+step "     each profile carries their résumé"
+TP_FILES=$(ls "$TP_DIR"/preview/*.json 2>/dev/null | wc -l | tr -d ' ')
+TP_RESUMES=$(cat "$TP_DIR"/preview/*.json 2>/dev/null | grep -c '"sha256"')
+[ "$TP_FILES" = "$TP_YES" ] && [ "$TP_RESUMES" = "$TP_YES" ] && ok "$TP_RESUMES of $TP_FILES" || bad "$TP_RESUMES résumés in $TP_FILES profiles"
+
+step "     and nothing the employer holds"
+TP_LEAK=$(cat "$TP_DIR"/preview/*.json 2>/dev/null | grep -ciE 'submitterClientIp|userAgent|hiringTeam|archiveReason|customField')
+[ "${TP_LEAK:-1}" = "0" ] && ok "no IP, hiring team, archive reason or private fields" || bad "$TP_LEAK leaked fields"
+
+step "     a dry run remembers nobody"
+[ ! -f "$TP_DIR/pool.jsonl" ] && ok "nothing recorded" || bad "the dry run wrote $TP_DIR/pool.jsonl"
+rm -rf "$TP_DIR"
 
 # ── summary ──────────────────────────────────────────────────────────────────
 cleanup

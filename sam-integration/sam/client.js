@@ -120,6 +120,34 @@ export function submitOne({ samJobId, applicant, callbackUrl }) {
   });
 }
 
+/**
+ * Stores a candidate who said yes to "Let Sam consider me for other roles", for Sam to grade
+ * on what they are good and bad at — not against one job.
+ *
+ * NOT LIVE. Checked 2026-11-05: every talent-pool path on app.launchsam.com answers 404. This
+ * is the contract Sam's side needs to accept (docs/talent-pool-contract.md). An upsert keyed on
+ * `profile.key` — `ashby:{companyId}:{candidateId}` — so a second application from the same
+ * person updates their profile instead of adding a second one.
+ */
+export function upsertTalentProfile(profile) {
+  return call('/api/v1/talent-pool/profiles', { method: 'PUT', body: profile });
+}
+
+/**
+ * Takes a person back out: a later No, a merge, or a deletion in Ashby. NOT LIVE — see above.
+ *
+ * A 404 is success here. The goal is "not in the pool", and a profile Sam does not have is
+ * already there; treating it as a failure would retry a finished removal forever.
+ */
+export async function removeTalentProfile(key) {
+  try {
+    return await call(`/api/v1/talent-pool/profiles/${encodeURIComponent(key)}`, { method: 'DELETE' });
+  } catch (err) {
+    if (err instanceof SamApiError && err.status === 404) return { already_absent: true };
+    throw err;
+  }
+}
+
 /** The fallback when a callback never arrives. Polling is the exception, not the design. */
 export function batchStatus(batchId) {
   return call(`/api/v1/snapshots/batch/${encodeURIComponent(batchId)}`, { method: 'GET' });

@@ -25,6 +25,7 @@ export function renderAshbyUI() {
     ep: {
       applications: ENDPOINTS.listApplications,
       candidate: ENDPOINTS.candidateInfo,
+      application: ENDPOINTS.applicationInfo,
       notes: ENDPOINTS.listNotes,
       job: ENDPOINTS.jobInfo,
       stages: ENDPOINTS.listInterviewStages,
@@ -167,6 +168,10 @@ export function renderAshbyUI() {
   .row{display:flex;justify-content:space-between;gap:12px;padding:5px 0;font-size:13px}
   .row .k{color:var(--soft)}
   .row .v{text-align:right;overflow-wrap:anywhere}
+  .otr{display:inline-block;padding:0 7px;border-radius:4px;font-weight:600;font-size:12px}
+  .otr.yes{background:var(--yes-bg);color:var(--yes)}
+  .otr.no{background:var(--hair);color:var(--soft)}
+  .otr-n{display:block;font-size:11.5px;color:var(--soft);margin-top:2px}
 
   /* ── the integration: one card, Ashby-shaped ── */
   .samcard{border:1px solid var(--sam-line);border-radius:9px;overflow:hidden;background:var(--paper)}
@@ -270,7 +275,7 @@ const F = { fit:'Sam Role Fit', cov:'Sam Evidence Coverage', cap:'Sam Capability
 const state = {
   view:'pipeline', candidateId:null, tab:'Feed',
   sort:{ key:F.fit, dir:'desc' }, q:'', onlyScored:false, minFit:0,
-  applications:[], job:null, stages:[], notes:[], candidate:null,
+  applications:[], job:null, stages:[], notes:[], candidate:null, form:null,
 };
 
 async function loadPipeline() {
@@ -278,8 +283,28 @@ async function loadPipeline() {
   state.applications = apps; state.job = job; state.stages = stages;
 }
 async function loadCandidate(id) {
-  const [candidate, notes] = await Promise.all([api(CFG.ep.candidate,{id}), api(CFG.ep.notes,{candidateId:id})]);
-  state.candidate = candidate; state.notes = notes;
+  const app = state.applications.find(a=>a.candidate.id===id);
+  const [candidate, notes, form] = await Promise.all([
+    api(CFG.ep.candidate,{id}), api(CFG.ep.notes,{candidateId:id}),
+    app ? api(CFG.ep.application,{applicationId:app.id, expand:['applicationFormSubmissions']}) : null,
+  ]);
+  state.candidate = candidate; state.notes = notes; state.form = form;
+}
+
+/** The candidate's own answer to "Let Sam consider me for other roles", read off their form. */
+function otherRolesAnswer() {
+  for (const sub of state.form?.applicationFormSubmissions ?? []) {
+    for (const sec of sub.formDefinition?.sections ?? []) {
+      for (const { field } of sec.fields ?? []) {
+        if (field?.type === 'Boolean' && /consider me for other roles/i.test(field.title ?? '')) {
+          return sub.submittedValues?.[field.path] === true
+            ? '<span class="otr yes">Yes</span> <span class="otr-n">Sam may consider them for other roles</span>'
+            : '<span class="otr no">No</span>';
+        }
+      }
+    }
+  }
+  return '—';
 }
 
 /* ── chrome ───────────────────────────────────────────────────────────────── */
@@ -495,6 +520,7 @@ function renderRecord() {
        ['Location', c.location?esc(c.location.locationSummary):'—'],
        ['LinkedIn', linked?'<a href="'+esc(linked.url)+'" target="_blank" rel="noopener">View profile</a>':'—'],
        ['Source', c.source?esc(c.source.title):'—'],
+       ['Other roles', otherRolesAnswer()],
        ['Applied', new Date(c.createdAt).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})]]
       .map(([k,v])=>'<div class="row"><span class="k">'+k+'</span><span class="v">'+v+'</span></div>').join('')
     + '</div>'

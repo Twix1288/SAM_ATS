@@ -39,6 +39,8 @@ export const ALERT = {
   deliveryIncomplete: 'delivery_incomplete',
   /** Sam sent a verdict we have no tag for, so the candidate is not findable by band. */
   unknownBand: 'unknown_band',
+  /** Replies for a candidate could not be read this pass. Nothing is lost; it retries. */
+  replyNotCollected: 'reply_not_collected',
 };
 
 const STREAM_PREFIX = 'SAM-ALERT';

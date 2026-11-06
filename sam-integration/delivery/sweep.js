@@ -82,8 +82,8 @@ export function gate(application) {
 
   if (!candidateId) return { ...base, outcome: OUTCOME.noCandidate, detail: 'the row names no candidate' };
 
-  // Archived, rejected and withdrawn applications are the majority of most pipelines — 26 of
-  // 34 in a live org. Grading them spends the engine on people already turned down, and puts
+  // Archived, rejected and withdrawn applications are the majority of most pipelines — 36 of
+  // 47 in a live org. Grading them spends the engine on people already turned down, and puts
   // a fresh Snapshot on someone a recruiter rejected last week.
   if (application.status && application.status !== ACTIVE) {
     return { ...base, outcome: OUTCOME.notActive, detail: `application is ${application.status}` };
