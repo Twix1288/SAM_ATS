@@ -174,7 +174,7 @@ grading isn't flattering everybody."
 
 ---
 
-## Scene 8 — The candidate opts into other roles (30s, if asked)
+## Scene 8 — The candidate opts into other roles (60s)
 
 **Show:** `docs/talent-pool-opt-in.html` — the six-step flow.
 
@@ -187,10 +187,12 @@ his application form. (Any candidate showing **No** is one who will not be sent.
 ASHBY_API_URL=http://localhost:3001 npm run talent-pool
 ```
 
-**Say:** "This one is the candidate's choice, not the company's. One Yes/No question on the
-application form. Twenty-three of these forty-one said Yes — each gets a profile built from
-their answers and their own résumé, ready for Sam's talent pool. The other eighteen said No,
-and nothing about them goes anywhere."
+**Point at:** the green `send` lines carry a résumé; the grey `no … nothing sent` lines don't.
+
+**Say:** "This one is the candidate's choice, not the company's. The company adds one Yes/No
+question to its application form, once, in Ashby's form editor. Twenty-three of these
+forty-one said Yes — each gets a profile built from their answers and their own résumé, ready
+for Sam's talent pool. The other eighteen said No, and nothing about them goes anywhere."
 
 **Then open** one file in `.sam/talent-pool-preview/` — that is exactly what Sam receives.
 No IP address, no hiring team, nothing about whether they were rejected.
@@ -199,9 +201,60 @@ No IP address, no hiring team, nothing about whether they were rejected.
 run handles all three on its own: a later No takes them out, a merge moves them to the
 surviving candidate, a deletion in Ashby deletes them from the pool once Ashby confirms it.
 
-> Sending is the one step that waits on Sam: the talent-pool endpoint isn't live yet, so
-> this runs as a dry run. Say so if asked — don't run `--send`. The contract Sam needs to
-> accept is `docs/talent-pool-contract.md`.
+### Scene 8, live — the real Ashby sandbox, running as in production (2 min)
+
+The better version, when there is a network. **Before the meeting**, in its own terminal:
+
+```
+npm run talent-pool:demo
+```
+
+It starts the production worker (`talent-pool --send --watch`, a pass every 10 seconds) against
+the real Ashby sandbox, sending to a stand-in for Sam's talent-pool API on
+**http://localhost:3199**. Open that page; *Talent Pool Demo Yes* is already in the pool, sent
+on the first pass. Every start is fresh.
+
+1. **Put the pool page and the Ashby job page side by side.** The job page is the link on the
+   pool page — the sandbox's Account Executive posting, the one form there with the question.
+2. **Apply** with your own name and email, upload any résumé, answer **Yes** to *Let Sam consider
+   me for other roles*, submit.
+3. **Say:** "No one is pressing anything now." — Within about 20 seconds the card appears,
+   highlighted, with their résumé (click it — it is the file they uploaded), their answers, and
+   exactly what they said yes to and when. The feed shows the `PUT` that delivered it.
+4. **Talk to Sam** — the chat box on the right of the pool page. The suggestions under it already
+   use the newest person's first name; click them or type:
+   - `Who's in the pool?`
+   - `<first name> moved to Austin` — the location changes **on their Ashby record** (open it in
+     the sandbox) and then on the card
+   - `note for <first name>: strong on enterprise deals` — a note on their **Ashby activity feed**,
+     and pinned to the card
+   - `take <first name> out`, then `bring <first name> back`
+
+   **Say:** "The team can read and update the pool by talking to it, and Ashby stays the record —
+   every edit goes there first. What it can't do is put anyone in: only the candidate's own Yes
+   does that."
+
+   It understands set phrasings, not free conversation — `help` lists them. There is no AI
+   model behind it; that was a deliberate choice for the demo (no key, no cost). If Ashby
+   refuses an edit, or cannot find a place, it says so and changes nothing.
+5. **Apply again with the same email, answering No.** About 10–20 seconds later the card is gone
+   and the feed shows the `DELETE`. "Consent is theirs to take back, and it works the same way."
+6. **Type `bring <first name> back`.** Sam refuses: only they can opt back in. **Say:** "Once they
+   say No, nobody can bring them back but them."
+
+**Say:** "This is the production code, unchanged: the same worker, the same Ashby calls, the same
+bearer-token request to Sam. The only stand-in is Sam's endpoint itself, which Sam's team is
+building to this contract."
+
+Timed against the sandbox on 6 Nov: applied → in the pool in 21 s; No → out in 10 s. Ashby's
+application list lags a few seconds behind a submission, so it is never instant — don't promise
+"instant", promise "seconds".
+
+> **Grading** — the card says *Next: Sam grades their strengths and gaps*. That is Sam's engine,
+> deliberately not imitated here. If asked, that is the next step on Sam's side.
+>
+> Don't run `--send` against app.launchsam.com: the talent-pool endpoint isn't live there yet.
+> The contract Sam needs to accept is `docs/talent-pool-contract.md`.
 
 ---
 
@@ -222,7 +275,7 @@ Use any of these freely — every surface on them is current:
 ## Numbers you can quote
 
 - **7 candidates** graded live across **5 jobs**, scoring **15% to 94%**
-- **212 automated tests**, plus **3 checks that run against the real Ashby API**
+- **363 automated tests**, plus **3 checks that run against the real Ashby API**
 - **4 surfaces** written per candidate: custom fields, the Snapshot PDF, the scorecard note,
   and the tags — plus `Sam Confirmed` once a human answers
 - **1 toggle** is the entire client-side setup

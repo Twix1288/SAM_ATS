@@ -11,9 +11,12 @@
  * adding the question to its form; the candidate decided by answering it. Whether this
  * application was rejected, hired or is still in process is not a reason to override either.
  *
- * EACH APPLICATION IS READ ONCE, EVER. A submitted form does not change, so every outcome —
- * sent, declined, not asked — is remembered, and the next pass spends nothing on it. A
- * failure is remembered only as a count: the next pass retries it, up to MAX_ATTEMPTS.
+ * EACH APPLICATION IS READ ONCE, UNTIL ASHBY SAYS IT CHANGED. Every outcome — sent, declined,
+ * not asked — is remembered with the application's `updatedAt`, and the next pass spends
+ * nothing on it. Applying to the same job again adds a submission to the same application and
+ * moves `updatedAt` (verified live 2026-11-06), so a changed application is read again; only a
+ * new submission is acted on. A failure is remembered only as a count: the next pass retries
+ * it, up to MAX_ATTEMPTS.
  *
  * WHEN THE FORM DID NOT ASK, THE CANDIDATE IS EMAILED — once per person, never per application
  * (delivery/invite.js). Their click lands in the replies file; the pass acts on the newest
@@ -245,7 +248,10 @@ export async function talentPoolPass({
     if (!candidateId) { report({ ...base, outcome: TALENT.noCandidate }); continue; }
 
     const seen = s.checked.get(listed.id);
-    if (seen && seen.candidateId === candidateId && !reopens(seen, listed, ctx)) {
+    // Applying to the same job again changes the application rather than adding one, so an
+    // application Ashby shows as changed since it was read is read again.
+    const changed = seen?.listedAt && listed.updatedAt && String(listed.updatedAt) > String(seen.listedAt);
+    if (seen && seen.candidateId === candidateId && !changed && !reopens(seen, listed, ctx)) {
       report({ ...base, outcome: TALENT.alreadyChecked });
       continue;
     }
@@ -270,7 +276,7 @@ export async function talentPoolPass({
       continue;
     }
 
-    const one = { ...ctx, listed, base, candidateId, attempts };
+    const one = { ...ctx, listed, base, candidateId, attempts, seen };
     await attempt(one, async () => {
       const r = await checkOne(one);
       if (r.inviteLater) deferred.push({ ...one, application: r.application });
@@ -329,14 +335,20 @@ async function eraseDeleted({ listedCandidates, write, invites, io, s, report })
 }
 
 async function checkOne(ctx) {
-  const { listed, base, candidateId, companyId, write, record, invites, io, s, answered } = ctx;
+  const { listed, base, candidateId, companyId, write, record, invites, io, s, answered, seen } = ctx;
   const application = await io.readForm(listed.id);
   const consent = consentOf(application);
-  const row = { applicationId: listed.id, candidateId, answeredAt: consent.answeredAt };
+  const row = { applicationId: listed.id, candidateId, answeredAt: consent.answeredAt, submissionId: consent.submissionId, listedAt: listed.updatedAt ?? null };
   const settle = (outcome, extra = {}) => {
     if (write) remember({ ...row, outcome, ...extra });
     return { ...base, outcome, ...extra };
   };
+
+  // Changed in Ashby, but not their answer — a stage move, say. Remember when, and do nothing.
+  if (seen?.submissionId && seen.submissionId === consent.submissionId && seen.candidateId === candidateId) {
+    if (write) remember({ ...seen, listedAt: row.listedAt });
+    return { ...base, outcome: TALENT.alreadyChecked };
+  }
 
   if (!consent.asked) return invites === 'off' ? inviteOne({ ...ctx, application }) : { inviteLater: true, application };
   answered.add(candidateId);
@@ -389,7 +401,7 @@ async function profileOf({ application, candidateId, companyId, io, emailConsent
  */
 async function inviteOne({ listed, application, base, candidateId, companyId, record, invites, cutoff, config, io, s, answered, willEmail }) {
   const notAsked = (detail) => {
-    if (record) remember({ applicationId: listed.id, candidateId, outcome: TALENT.notAsked, ...(detail ? { detail } : {}) });
+    if (record) remember({ applicationId: listed.id, candidateId, listedAt: listed.updatedAt ?? null, outcome: TALENT.notAsked, ...(detail ? { detail } : {}) });
     return { ...base, outcome: TALENT.notAsked, ...(detail ? { detail } : {}) };
   };
   if (invites === 'off') return notAsked();

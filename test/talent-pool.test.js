@@ -5,13 +5,14 @@
  * verified against the sandbox on 2026-11-05 — one submission per application, Yes/No answers
  * as real booleans keyed by `field.path`, and the IP and user agent riding on the same object.
  */
+import './isolate-state.js'; // first, so a file run on its own never writes to the real .sam/
 import { test, describe, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { consentOf, answersOf, toTalentProfile } from '../sam-integration/ingest/applicationForm.js';
 import { talentPoolPass, resetTalentPool, TALENT } from '../sam-integration/delivery/talentPool.js';
 import { SAM_TALENT_POOL_QUESTION } from '../shared/ashby-contract.js';
 import { MAX_ATTEMPTS } from '../sam-integration/delivery/ledger.js';
-import { field, appInfo, candidateInfo, ashby, sam } from './fixtures/talentPool.js';
+import { field, appInfo, candidateInfo, ashby, sam, resubmitted } from './fixtures/talentPool.js';
 
 const QUESTION = SAM_TALENT_POOL_QUESTION.title;
 
@@ -45,11 +46,43 @@ describe('Reading the tick off the application form', () => {
     assert.equal(consentOf(info).given, true);
   });
 
+  test('punctuation a person adds in the form editor still matches', () => {
+    // Typed by hand in Ashby: a trailing "?" or "." must not silently turn every Yes into "never asked".
+    for (const title of [`${QUESTION}?`, `${QUESTION}.`, `${QUESTION} ?`, `“${QUESTION}”`]) {
+      const info = appInfo(1);
+      info.applicationFormSubmissions[0].formDefinition.sections[0].fields.push(field('cq_p', title, 'Boolean'));
+      info.applicationFormSubmissions[0].submittedValues.cq_p = true;
+      assert.equal(consentOf(info).given, true, title);
+    }
+  });
+
+  test('a different question that shares the words is not the tick', () => {
+    const info = appInfo(1);
+    info.applicationFormSubmissions[0].formDefinition.sections[0].fields.push(
+      field('cq_x', `Don't ${QUESTION}`, 'Boolean'));
+    info.applicationFormSubmissions[0].submittedValues.cq_x = true;
+    assert.equal(consentOf(info).asked, false);
+  });
+
   test('a free-text question with the same wording is not a tick', () => {
     const info = appInfo(1);
     info.applicationFormSubmissions[0].formDefinition.sections[0].fields.push(field('cq_txt', QUESTION, 'String'));
     info.applicationFormSubmissions[0].submittedValues.cq_txt = 'yes please';
     assert.equal(consentOf(info).asked, false);
+  });
+
+  test('applying to the same job again: the newest submission is the answer', () => {
+    const again = resubmitted(appInfo(1, { consent: true }), false, '2026-10-20T00:00:00.000Z');
+    const c = consentOf(again);
+    assert.equal(c.given, false);
+    assert.equal(c.submissionId, 'app-1-sub-2');
+    assert.equal(c.answeredAt, '2026-10-20T00:00:00.000Z', 'a later submission was given by the time the application last changed, not when it was created');
+  });
+
+  test('applying again: the profile carries the newest answers once, not every submission', () => {
+    const again = resubmitted(appInfo(1, { consent: false }), true, '2026-10-20T00:00:00.000Z');
+    const paths = answersOf(again).map((x) => x.path);
+    assert.deepEqual(paths, [...new Set(paths)], 'no answer repeated');
   });
 
   test('an application with no form at all was never asked', () => {
@@ -114,7 +147,7 @@ describe('The profile Sam keeps', () => {
 describe('The pass', () => {
   beforeEach(() => resetTalentPool());
 
-  test('only the people who ticked Yes are sent, and each application is read once, ever', async () => {
+  test('only the people who ticked Yes are sent, and each application is read once', async () => {
     const a = ashby([appInfo(1, { consent: true }), appInfo(2, { consent: false }), appInfo(3), appInfo(4, { consent: true })]);
     const s = sam();
     const first = await talentPoolPass({ ...a, ...s, companyId: 'acme', write: true });
@@ -127,7 +160,37 @@ describe('The pass', () => {
     const second = await talentPoolPass({ ...a, ...s, companyId: 'acme', write: true });
     assert.equal(second.sent, 0);
     assert.equal(second.alreadyChecked, 4);
-    assert.equal(a.calls.form, 4, 'a submitted form does not change, so it is never re-read');
+    assert.equal(a.calls.form, 4, 'an application Ashby shows unchanged is not read again');
+  });
+
+  test('a No given by applying to the same job again takes them out, and a Yes after it puts them back', async () => {
+    // Ashby adds the new answer to the same application; the pass sees it because updatedAt moved.
+    const s = sam();
+    const yes = appInfo(1, { consent: true });
+    await talentPoolPass({ ...ashby([yes]), ...s, companyId: 'acme', write: true });
+    const no = resubmitted(yes, false, '2026-10-20T00:00:00.000Z');
+    const second = await talentPoolPass({ ...ashby([no]), ...s, companyId: 'acme', write: true });
+    assert.equal(second.withdrawn, 1);
+    assert.deepEqual(s.removed, ['ashby:acme:cand-1']);
+    const yesAgain = resubmitted(no, true, '2026-10-25T00:00:00.000Z');
+    const third = await talentPoolPass({ ...ashby([yesAgain]), ...s, companyId: 'acme', write: true });
+    assert.equal(third.sent, 1);
+    assert.deepEqual(s.sent, ['ashby:acme:cand-1', 'ashby:acme:cand-1']);
+  });
+
+  test('an application that changed for another reason is read again, and nothing is sent twice', async () => {
+    // A stage move also moves updatedAt. Same submission, same answer: nothing to do.
+    const s = sam();
+    const yes = appInfo(1, { consent: true });
+    await talentPoolPass({ ...ashby([yes]), ...s, companyId: 'acme', write: true });
+    const moved = ashby([{ ...yes, updatedAt: '2026-10-15T00:00:00.000Z', status: 'Active' }]);
+    const second = await talentPoolPass({ ...moved, ...s, companyId: 'acme', write: true });
+    assert.equal(moved.calls.form, 1, 'read again, because Ashby says it changed');
+    assert.equal(second.sent, 0);
+    assert.equal(second.alreadyChecked, 1);
+    assert.deepEqual(s.sent, ['ashby:acme:cand-1']);
+    await talentPoolPass({ ...moved, ...s, companyId: 'acme', write: true });
+    assert.equal(moved.calls.form, 1, 'and not again until it changes again');
   });
 
   test('a dry run sends nothing and remembers nothing', async () => {

@@ -6,6 +6,7 @@
  * Every test here is a way the loop failed silently before. The first one is the reason no
  * reply was ever read in the sandbox.
  */
+import './isolate-state.js'; // first, so a file run on its own never writes to the real .sam/
 import { test, describe, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';

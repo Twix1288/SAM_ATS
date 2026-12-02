@@ -59,7 +59,7 @@ Sam yet."* Files shows only their own resume.
 **Terminal 2 — the Sam integration**
 
 ```bash
-npm run sam
+npm run serve
 ```
 
 Two amber lines at boot. **Don't skip them:**
@@ -292,7 +292,7 @@ scores rather than everything mis-scoring.
 
 | Symptom | Fix |
 |---|---|
-| `ECONNREFUSED` on trigger | Terminal 2 isn't up. Start `npm run sam` first. |
+| `ECONNREFUSED` on trigger | Terminal 2 isn't up. Start `npm run serve` first. |
 | `Ashby ... failed (ECONNREFUSED)` | Terminal 1 isn't up, or you started `sam` without `ashby`. |
 | Canvas 404 | Wrong slug. It's `aditya_alapati` with underscores. `npm run trigger` prints the right URL. |
 | Port in use | `pkill -f mock_ashby_api; pkill -f sam-integration/server` |

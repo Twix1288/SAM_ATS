@@ -2,6 +2,7 @@
  * The webhook server under hostile input, found by the stress run: requests that took the
  * whole process down, for everyone, without needing a signature.
  */
+import './isolate-state.js'; // first, so a file run on its own never writes to the real .sam/
 import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';

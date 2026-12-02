@@ -1,49 +1,75 @@
-# Sam ↔ Ashby integration — Build 1 mockup
+# Sam × Ashby integration
 
-A working mockup of the Ashby integration, built to decide whether an Ashby account is
-worth paying for before the partner request lands. Two halves, kept separate so the
-stand-in can be pulled out and replaced with the real Ashby.
+Reads applicants from a client's Ashby, sends them to Sam's scoring endpoint, and writes Sam's
+Snapshot back onto each candidate in Ashby — a note linking Sam's page and PDF, the PDF itself,
+nine fields and two tags — so a recruiter finds the analysis already there. It also reads each
+applicant's answer to *"Let Sam consider me for other roles"* for Sam's talent pool.
 
 ```
-ashby-simulator/    HALF 1 · Ashby's servers AND its product UI    :3001
-sam-integration/    HALF 2 · the integration under evaluation     :3000
-shared/             the contract both halves compile against
-scripts/            the Step 03 canvas — Ashby's screens rebuilt
-data/               source artifacts (survey, job description, Snapshot design)
+sam-integration/   the integration: Ashby client, Sam client, delivery, ledger
+scripts/           entry points — sam-run.js is the production loop
+shared/            the Ashby contract: endpoints, field names, the consent question
+ashby-simulator/   a stand-in Ashby, for the offline demo and tests        :3001
+sam-simulator/     a stand-in for Sam's talent-pool API, for its demo      :3199
+docs/              contracts, what Ashby allows, the demo script
 ```
 
-> **Presenting this? Run `npm run preflight` first**, then see [DEMO.md](DEMO.md) for the
-> walkthrough script. Preflight verifies the whole demo end to end in about a minute.
+Handing this over? Read [HANDOFF.md](HANDOFF.md).
+
+## Install
+
+Node 22 or later, then `npm install`. Credentials go in `.env` (values come from Ash, never from
+this repo):
+
+```
+ASHBY_KEY=          # the client's Ashby API key
+SAM_API_TOKEN=      # Sam's bearer token
+SAM_API_BASE=https://app.launchsam.com
+```
 
 ## Run it
 
-Three terminals.
+```bash
+ASHBY_LIVE=1 npm run sam                       # dry run: who would go to Sam; writes nothing to Ashby
+ASHBY_LIVE=1 npm run sam -- --deliver          # score with Sam and write onto the Ashby records
+ASHBY_LIVE=1 npm run sam -- --deliver --sync   # one person at a time: no batch, no callback
+ASHBY_LIVE=1 npm run sam -- --deliver "--only=Casey Rehearsal"   # just these people, by name
+ASHBY_LIVE=1 npm run sam:callback              # receives Sam's batch results (needs public HTTPS)
+npm run verify:live                            # read-only checks against the real Ashby org
+npm test                                       # no network, no real state
+```
+
+Nothing touches real Ashby without `ASHBY_LIVE=1` — the client refuses. The dry run still
+registers the enrolled jobs with Sam, which is harmless: re-registering an unchanged job changes
+nothing.
+
+## Deploy
+
+Not deployed yet. Production needs three things, on an account Sam owns:
+
+1. **A schedule** running `npm run sam -- --deliver` every few hours (cron, or the host's
+   scheduler). A run that starts while another is writing stops itself, by a lock.
+2. **The callback receiver**, `npm run sam:callback`, always on behind public HTTPS, its URL set
+   as `SAM_CALLBACK_URL` for the schedule. Without it, each run waits on its batches and polls.
+3. **A persistent volume for `.sam/`.** The ledger there is what stops anyone being written
+   twice; losing it would put a second note and PDF on every record, and Ashby cannot delete
+   either.
+
+## The offline demo
+
+A stand-in Ashby and a local scorer, for showing the flow with no network. The local scoring is
+demo scaffolding — grading is Sam's.
 
 ```bash
-npm install
-
-npm run ashby                        # terminal 1 — Ashby
-npm run sam                          # terminal 2 — Sam
+npm run ashby                        # terminal 1 — the stand-in Ashby
+npm run serve                        # terminal 2 — the integration, scoring locally
 npm run trigger -- --row 6           # terminal 3 — an application arrives
+npm run preflight                    # the whole offline demo, end to end, in about a minute
 ```
 
-Then open the walkthrough:
-
-| | |
-|---|---|
-| `http://localhost:3001` | **the interactive Ashby record** — click through it |
-| `http://localhost:3000/canvas/aditya_alapati` | the side-by-side comparison of all three surfaces |
-| `http://localhost:3000/dossier/aditya_alapati` | the hosted page the note links to |
-| `http://localhost:3000/pool.csv` | all 41 candidates scored |
-
-Other things worth running live:
-
-```bash
-npm run trigger -- --row 11          # a different candidate, no code change
-npm run trigger -- --row 6 --replay  # twice: the second is deduplicated
-npm test                             # 66 tests
-npm run package                      # zip for hand-back
-```
+Then open `http://localhost:3001` (the stand-in Ashby record) and
+`http://localhost:3000/canvas/aditya_alapati`. [DEMO.md](DEMO.md) is the walkthrough script;
+`npm run serve` keeps its state in `.sam/offline-demo/`, apart from the real ledger.
 
 ## Which role a candidate is scored against
 
@@ -176,8 +202,8 @@ things in the original plan were wrong:
 | the Snapshot goes in the resume slot | `candidate.uploadFile`, so the candidate's own resume is never displaced |
 
 Auth is Basic with the API key as username and an empty password. Files use the two-step
-flow: `file.createFileUploadHandle` with `fileUploadContext: 'CandidateFiles'`, PUT the
-bytes to the presigned URL, then attach the handle.
+flow: `file.createFileUploadHandle` with `fileUploadContext: 'CandidateFiles'`, POST the bytes
+to the presigned S3 URL with the policy fields plus `Content-Type`, then attach the handle.
 
 ## Known gaps
 

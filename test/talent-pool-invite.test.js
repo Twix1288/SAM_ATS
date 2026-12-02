@@ -2,6 +2,7 @@
  * The email route to Sam's talent pool: the candidate is asked by email when the form did not
  * ask, answers on a page we serve, and the next pass acts on what they clicked.
  */
+import './isolate-state.js'; // first, so a file run on its own never writes to the real .sam/
 import { test, describe, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import net from 'node:net';

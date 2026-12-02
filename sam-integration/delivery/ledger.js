@@ -248,6 +248,9 @@ export const size = () => { ensureLoaded(); return byCandidateJob.size; };
  */
 export const reset = () => { byCandidateJob.clear(); inFlight.clear(); loaded = true; };
 
+/** Re-reads the file on next use: for a long-lived process, after another process may have written. */
+export const reload = () => { byCandidateJob.clear(); loaded = false; };
+
 /** Only for tests: replay from a specific file without touching the real one. */
 export function loadFrom(file) {
   reset();

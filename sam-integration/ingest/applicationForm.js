@@ -24,7 +24,9 @@ import { post as defaultPost } from '../endpoints/client.js';
 export const readForm = (applicationId, { post = defaultPost } = {}) =>
   post(ENDPOINTS.applicationInfo, { applicationId, expand: ['applicationFormSubmissions'] });
 
-const norm = (s) => String(s ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+// Words only: the title is typed by hand in Ashby's form editor, and a stray "?" or quote mark
+// must not turn every Yes into "never asked".
+const norm = (s) => String(s ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
 /**
  * Every answered question on the form, except Ashby's own system fields and file uploads.
@@ -36,7 +38,8 @@ const norm = (s) => String(s ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
  */
 export function answersOf(application) {
   const out = [];
-  for (const sub of application?.applicationFormSubmissions ?? []) {
+  // The newest submission only: applying again adds one, and its answers replace the old ones.
+  for (const sub of (application?.applicationFormSubmissions ?? []).slice(0, 1)) {
     for (const section of sub?.formDefinition?.sections ?? []) {
       for (const { field } of section?.fields ?? []) {
         if (!field?.path || field.path.startsWith('_systemfield_') || field.type === 'File') continue;
@@ -55,22 +58,66 @@ export function answersOf(application) {
  * `asked` and `given` are kept apart on purpose: a form that never asked is not a candidate
  * who said no, and only someone who said no can take back an earlier yes. Only a real `true`
  * on a Yes/No question counts — consent is never inferred from a string.
+ *
+ * Applying to the same job again adds a submission to the same application, newest first
+ * (verified live 2026-11-06), so the first submission that asks is their current answer.
+ * Submissions carry no timestamp: a later one was given by the time the application last
+ * changed, which is the closest Ashby shows.
  */
 export function consentOf(application, question = SAM_TALENT_POOL_QUESTION.title) {
-  for (const sub of application?.applicationFormSubmissions ?? []) {
-    for (const section of sub?.formDefinition?.sections ?? []) {
-      for (const { field } of section?.fields ?? []) {
-        if (field?.type !== 'Boolean' || norm(field.title) !== norm(question)) continue;
-        return {
-          asked: true,
-          given: sub.submittedValues?.[field.path] === true,
-          path: field.path,
-          answeredAt: application.createdAt ?? null,
-        };
-      }
+  const subs = application?.applicationFormSubmissions ?? [];
+  for (const sub of subs) {
+    const field = findConsentField(sub?.formDefinition, question);
+    if (!field) continue;
+    return {
+      asked: true,
+      given: sub.submittedValues?.[field.path] === true,
+      path: field.path,
+      submissionId: sub.id ?? null,
+      answeredAt: (subs.length > 1 ? application.updatedAt : null) ?? application.createdAt ?? null,
+    };
+  }
+  return { asked: false, given: false, path: null, submissionId: null, answeredAt: null };
+}
+
+/** The Yes/No consent question on a form, matched by its wording; null when the form lacks it. */
+export function findConsentField(formDefinition, question = SAM_TALENT_POOL_QUESTION.title) {
+  for (const section of formDefinition?.sections ?? []) {
+    for (const { field } of section?.fields ?? []) {
+      if (field?.type === 'Boolean' && norm(field.title) === norm(question)) return field;
     }
   }
-  return { asked: false, given: false, path: null, answeredAt: null };
+  return null;
+}
+
+/**
+ * One applicant, as Sam's scoring endpoints take them (Ash's handoff, 2 Dec 2026).
+ *
+ * `person_email` matters most: it is how Sam recognises one person across jobs and clients.
+ * `answers` are this application's questions with Ashby's own ids and the titles exactly as
+ * asked, from the same allowlist as the talent-pool profile — so the submitter's IP address
+ * and browser, which application.info also returns, never travel. Anything Ashby does not
+ * have is left out rather than sent as null.
+ *
+ * @param {object} args
+ * @param {object} args.candidate    candidate.info
+ * @param {object} args.application  application.info, with the form expanded for `answers`
+ * @param {{bytes: Buffer}} args.resume
+ */
+export function toSamApplicant({ candidate, application, resume }) {
+  const phone = (candidate.phoneNumbers ?? []).find((p) => p.isPrimary) ?? candidate.phoneNumbers?.[0];
+  const answers = answersOf(application).map((a) => ({ question_id: a.path, question_text: a.title, answer: a.value }));
+  const fields = {
+    source_person_id: candidate.id,
+    person_name: candidate.name,
+    person_email: candidate.primaryEmailAddress?.value ?? candidate.emailAddresses?.[0]?.value,
+    person_phone: phone?.value,
+    source_application_id: application.id,
+    applied_at: application.createdAt,
+    answers: answers.length ? answers : undefined,
+    resume_pdf_base64: resume.bytes.toString('base64'),
+  };
+  return Object.fromEntries(Object.entries(fields).filter(([, v]) => v != null));
 }
 
 /**

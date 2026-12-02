@@ -7,6 +7,7 @@
  * Rate-limit headers are the ones Ashby sends on every response — verified live: a fixed
  * 60-second window of 1000, with x-ratelimit-reset in epoch seconds.
  */
+import './isolate-state.js'; // first, so a file run on its own never writes to the real .sam/
 import { test, describe, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { post, postAll } from '../sam-integration/endpoints/client.js';

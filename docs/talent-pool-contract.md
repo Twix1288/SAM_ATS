@@ -4,18 +4,19 @@ A candidate who says yes to Sam considering them for other roles is sent to Sam'
 where Sam keeps their profile and grades what they are good and bad at — for roles beyond the
 one they applied to. Nobody else is sent. They can say yes in either of two ways:
 
-- **By email — no client setup.** After they apply, Sam emails them once: *"Can Sam consider
-  you for other roles?"* Their click on a page we serve is the answer.
-- **On the application form** — if the client has added the Yes/No question
-  *"Let Sam consider me for other roles"* in Ashby's form editor. Anyone answered there is not
-  emailed.
+- **On the application form — the route we are going with.** The client adds the Yes/No
+  question *"Let Sam consider me for other roles"* in Ashby's form editor, once; the candidate
+  answers it when they apply.
+- **By email — the alternative, off unless `--invite` is given.** After they apply, Sam emails
+  them once: *"Can Sam consider you for other roles?"* Their click on a page we serve is the
+  answer. Anyone answered on a form is never emailed.
 
 The visual is [`talent-pool-opt-in.html`](talent-pool-opt-in.html) (it shows the form route).
 
 | Piece | Owner | State |
 |---|---|---|
-| The invitation email and the consent page | this repo | built, tested, run end to end against the Ashby sandbox |
-| Yes/No question on the application form (optional) | the client, in Ashby's form editor | setup, if they want it |
+| Yes/No question on the application form | the client, in Ashby's form editor | one-time setup, by hand |
+| The invitation email and the consent page (alternative) | this repo | built, tested, run end to end against the Ashby sandbox; off by default |
 | Reading the answer, building the profile, sending, retries, merges, deletions | this repo | built, tested, preflighted |
 | `PUT` / `DELETE /api/v1/talent-pool/profiles` | Sam | **not live** — 404 on 2026-11-05 |
 | Grading the profile on strengths and gaps | Sam | Sam's engine |
@@ -144,25 +145,51 @@ ASHBY_LIVE=1 npm run talent-pool -- --invite --send     # once it is
 ```
 
 `--invite` emails and collects answers; the Yes answers wait safely in the replies file until a
-run with `--send` delivers them. With neither flag it is a dry run that writes every email and
-every profile it would send to `.sam/talent-pool-preview/`.
+run with `--send` delivers them. With neither flag it is a dry run of the form route: it writes
+every profile it would send to `.sam/talent-pool-preview/` and emails nobody. To read the
+invitations before any go out, run `--invite` with `SAM_INVITE_OUTBOX` set instead of an SMTP URL.
 
 **Before the first real run**, run once against the sandbox with `SAM_INVITE_TEST_TO` set to
 your own address, click the link, and check the answer arrives.
 
 ## The form route
 
-**Client setup, once, optional.** In Ashby's application-form editor, add a **Yes/No** question
-worded exactly `Let Sam consider me for other roles`. Ashby's API cannot add form questions, so
-this is done by hand. (A different wording works if `SAM_TALENT_POOL_QUESTION` is set to match.)
-Run with `--send`, as above.
+**Client setup, once.** In Ashby's application-form editor, add a **Yes/No** question worded
+`Let Sam consider me for other roles`. Ashby's API cannot add form questions, so this is done by
+hand. Case, spacing and punctuation don't matter (a trailing `?` is fine); the words do. A
+different wording works if `SAM_TALENT_POOL_QUESTION` is set to match.
+
+**Add it to every form in use.** A job posting uses either the organisation's default form or a
+form of its own, so the question goes on the default form and on each custom form. A posting
+whose form lacks it shows up in the dry run as *not asked* — those candidates are never sent.
+
+**Optional or required both work.** A candidate who skips an optional question is read as not
+consenting, never as a Yes.
+
+**Run** every few minutes:
+
+```
+ASHBY_LIVE=1 npm run talent-pool            # dry run: who said Yes, and the profile Sam would get
+ASHBY_LIVE=1 npm run talent-pool -- --send  # once Sam's talent-pool endpoint is live
+```
+
+Or, instead of cron, one long-running worker: `ASHBY_LIVE=1 npm run talent-pool -- --send --watch`
+runs a pass every `SAM_TALENT_POOL_EVERY` seconds (default 60), and a pass that fails is
+reported and tried again on the next. `npm run talent-pool:demo` runs exactly that against the
+sandbox, sending to a stand-in for Sam's endpoint on http://localhost:3199.
+
+Only the Yes answers are sent. The run picks up a later No, a merge or a deletion on its own —
+including a No given by applying to the same job again, which Ashby records on the same
+application rather than as a new one. Ashby's application list can take a few seconds to show
+that change, so it is acted on by the next run after it does.
 
 ## Either route
 
 `SAM_COMPANY_ID` is required to send — every key is scoped to the client, and a default would
 file two clients' candidates under one company. Running it often is safe:
 
-- each application's form is read **once, ever**; later runs spend nothing on it
+- each application's form is read **once**, and again only when Ashby shows the application
+  changed; a change that is not a new answer (a stage move) sends nothing
 - a second run started while one is going is refused by a lock
 - a failed send is retried next run, up to 3 times, then raised as an alert for a person
 - an older Yes retried after a newer No is not acted on — their latest answer stands

@@ -24,6 +24,7 @@
 import { createHash } from 'node:crypto';
 import { ENDPOINTS, SAM_CUSTOM_FIELDS, SAM_JOB_FIELDS } from '../../shared/ashby-contract.js';
 import { post as defaultPost, postAll } from '../endpoints/client.js';
+import { findConsentField } from '../ingest/applicationForm.js';
 
 /**
  * A job we cannot score, told apart from a job we simply have not pulled yet.
@@ -120,6 +121,9 @@ export async function fetchJobDescription(jobId, { post = defaultPost, now = () 
     version: descriptionVersion(text),
     fetchedAt: now(),
     amongstPostings: amongst,
+    // The Ashby id of "Let Sam consider me for other roles" on this posting's form, which Sam
+    // takes when the job is registered. Null when the form does not ask it.
+    consentQuestionId: findConsentField(posting?.applicationFormDefinition)?.path ?? null,
     // Structured signals the prose does not state cleanly. Sam calibrates against these —
     // a $120–240K band and an on-site requirement are rubric-relevant and are nowhere in
     // the body text in a form worth parsing.
@@ -311,7 +315,7 @@ export function jobBriefForEngine(jobId) {
  * in sync, and turning Sam off for a role is the same tick again.
  *
  * WE CREATE THE FIELD, NOT THEM. `customField.create` works on a normal key — verified — so
- * first connect provisions all five fields (four on the application, this one on the job)
+ * first connect provisions every Sam field (nine on the application, five on the job)
  * and the client's entire setup is handing over an API key.
  *
  * TWO THINGS ABOUT READING IT BACK, both verified the hard way:

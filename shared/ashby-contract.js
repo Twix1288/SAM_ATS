@@ -41,6 +41,12 @@ export const ENDPOINTS = {
   createNote: '/candidate.createNote',
 
   /**
+   * Name, email, phone, location and links on the candidate. Returns the updated candidate.
+   * `location` takes `{city}` and Ashby geocodes it (verified 2026-11-19).
+   */
+  updateCandidate: '/candidate.update',
+
+  /**
    * CORRECTED — prefer the batch form. Firing several single setValue calls
    * concurrently at the same object has a documented race condition, and Sam writes
    * four fields at once.

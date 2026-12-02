@@ -15,3 +15,4 @@ process.env.SAM_CONVERSATIONS = join(dir, 'conversations.jsonl');
 process.env.SAM_ALERT_LOG = join(dir, 'alerts.jsonl');
 process.env.SAM_TALENT_POOL = join(dir, 'talent-pool.jsonl');
 process.env.SAM_TALENT_POOL_REPLIES = join(dir, 'talent-pool-replies.jsonl');
+process.env.SAM_BATCHES = join(dir, 'sam-batches.jsonl');

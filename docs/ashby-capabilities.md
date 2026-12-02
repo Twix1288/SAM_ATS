@@ -126,3 +126,21 @@ Write-endpoint idempotency is **not documented** — do not rely on an idempoten
 - Whether a merge carries third-party custom fields, files and notes to the survivor.
 - The exact `file.createFileUploadHandle` parameter schema — not published.
 - Whether write endpoints honour an idempotency key on retry.
+
+---
+
+## Answered 1 Dec 2026
+
+From Ashby's API reference and help centre, plus live checks against the sandbox key.
+
+| Question | Answer | Source |
+|---|---|---|
+| Do any webhooks carry application-form answers? | **No.** `applicationSubmit` carries the application, candidate, job, stage and source — no answers. Fetch them with `application.info` | developers.ashbyhq.com/reference/applicationsubmitwebhook |
+| One consent question for every posting? | The org's **default form** reaches every posting still linked to it; a posting unlinked to its own form needs it again. **Global Application Questions** (Enterprise only) put one question on every posting | docs.ashbyhq.com/application-forms, …/global-application-questions-and-global-auto-reject-rules |
+| Can we create our own fields and tags? | **Yes** — `customField.create` and `candidateTag.create` need Hiring Process write; both accepted the sandbox key (checked with empty bodies, nothing created). The API cannot make a field required or job-restricted, or archive one | developers.ashbyhq.com/reference/authentication, …/customfieldcreate |
+| Where can a recruiter scan Sam's result without opening a profile? | **Tags**, as filters in the job's pipeline, saveable per job (shipped 16 Nov 2026). Custom-field columns are confirmed only in Candidate Search and Projects, for candidate-level fields; Sam's fields are application-level | docs.ashbyhq.com/tags, …/candidate-pipeline, …/candidate-search |
+| How does a client connect? | An **Organization Admin** creates an API key and ticks each permission module; no OAuth | docs.ashbyhq.com/how-do-i-generate-an-api-key |
+| Plan limits | **Foundations has no candidate or job custom fields** — Sam's fields and the Sam Grading toggle cannot exist there | docs.ashbyhq.com/custom-fields |
+
+Still unchecked, and worth a look in the UI: whether **Add Column** on a job's Application
+Review offers a custom field at all.

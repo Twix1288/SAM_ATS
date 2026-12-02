@@ -1,3 +1,4 @@
+import './isolate-state.js'; // first, so a file run on its own never writes to the real .sam/
 import { test, describe, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';

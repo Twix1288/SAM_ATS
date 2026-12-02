@@ -21,15 +21,36 @@
 const BASE = process.env.SAM_API_BASE ?? 'https://app.launchsam.com';
 const TOKEN = process.env.SAM_API_TOKEN;
 const TIMEOUT_MS = Number(process.env.SAM_TIMEOUT_MS ?? 60_000);
+// Sam scores one person inside the request and allows itself 90 s per applicant (verified
+// 2026-12-01: 35 s for a one-page résumé). A 60 s abort would cut a slow score off and retry it.
+export const ONE_PERSON_TIMEOUT_MS = 150_000;
 const MAX_ATTEMPTS = 3;
 
 export class SamApiError extends Error {
-  constructor(path, status, reason) {
+  constructor(path, status, reason, code = null) {
     super(`Sam ${path} failed (${status}): ${reason}`);
     this.name = 'SamApiError';
     this.status = status;
     this.path = path;
+    this.code = code;   // Sam's own error name — `resume_image_only`, `jd_too_thin`, …
   }
+}
+
+/**
+ * Sam's typed errors, as the endpoint sends them (each verified live on 2026-12-01), in the
+ * words a recruiter would use, and whether another pass could change the answer.
+ */
+const SAM_ERRORS = {
+  resume_image_only: { plain: 'the résumé is a scan or an image with no text in it — ask for a text PDF', retry: false },
+  resume_unreadable: { plain: 'the résumé is not a readable PDF', retry: false },
+  job_not_registered: { plain: 'the job was not registered with Sam — registered again next pass', retry: true },
+  jd_too_thin: { plain: 'the job description is too short to grade against — it needs at least 100 meaningful words', retry: false },
+  batch_not_found: { plain: 'Sam has no batch with that id', retry: false },
+};
+
+/** @returns {{plain: string, retry: boolean}} */
+export function explainSamError(err) {
+  return SAM_ERRORS[err?.code] ?? { plain: String(err?.message ?? err), retry: true };
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -39,7 +60,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
  * naming the missing fields. That is worth surfacing verbatim rather than flattening into
  * "request failed": it is the difference between a fixable error and a mystery.
  */
-async function call(path, { method = 'POST', body } = {}) {
+async function call(path, { method = 'POST', body, timeoutMs = TIMEOUT_MS } = {}) {
   if (!TOKEN) throw new Error('SAM_API_TOKEN is not set. Sam cannot be reached without it.');
 
   let lastError;
@@ -52,7 +73,7 @@ async function call(path, { method = 'POST', body } = {}) {
           ...(body ? { 'content-type': 'application/json' } : {}),
         },
         ...(body ? { body: JSON.stringify(body) } : {}),
-        signal: AbortSignal.timeout(TIMEOUT_MS),
+        signal: AbortSignal.timeout(timeoutMs),
       });
 
       const text = await res.text();
@@ -62,7 +83,7 @@ async function call(path, { method = 'POST', body } = {}) {
       if (res.ok) return json ?? {};
 
       const reason = json?.reason ?? json?.error ?? text.slice(0, 200);
-      const error = new SamApiError(path, res.status, reason);
+      const error = new SamApiError(path, res.status, reason, json?.error ?? null);
       // 4xx is a rejected request: the same payload is rejected identically every time.
       if (res.status >= 400 && res.status < 500 && res.status !== 429) throw error;
       lastError = error;
@@ -85,7 +106,7 @@ async function call(path, { method = 'POST', body } = {}) {
  *
  * @returns {Promise<{job_id: string, anchors: object[], anchor_set_changed: boolean}>}
  */
-export function registerJob({ ashbyJobId, companyId, title, description }) {
+export function registerJob({ ashbyJobId, companyId, title, description, consentQuestionId = null }) {
   return call('/api/v1/jobs', {
     body: {
       source_system: 'ashby',
@@ -93,6 +114,8 @@ export function registerJob({ ashbyJobId, companyId, title, description }) {
       source_job_id: ashbyJobId,
       title,
       job_description: description,
+      // The Ashby id of the "consider me for other roles" question, when the job's form asks it.
+      ...(consentQuestionId ? { consent_question_id: consentQuestionId } : {}),
     },
   });
 }
@@ -113,10 +136,17 @@ export function submitBatch({ samJobId, applicants, callbackUrl }) {
   });
 }
 
-/** One applicant, same shape, when a batch would be overkill. */
+/**
+ * One applicant, scored inside the request: the response carries the finished snapshot.
+ *
+ * Safe to retry. Sam keys a score on the person and the job, so asking again returns the
+ * stored snapshot with `reused_prior_score: true` instead of scoring twice (verified: under a
+ * second, against 35 s for the first).
+ */
 export function submitOne({ samJobId, applicant, callbackUrl }) {
   return call('/api/v1/snapshots', {
     body: { job_id: samJobId, ...applicant, ...(callbackUrl ? { callback_url: callbackUrl } : {}) },
+    timeoutMs: ONE_PERSON_TIMEOUT_MS,
   });
 }
 
@@ -151,6 +181,60 @@ export async function removeTalentProfile(key) {
 /** The fallback when a callback never arrives. Polling is the exception, not the design. */
 export function batchStatus(batchId) {
   return call(`/api/v1/snapshots/batch/${encodeURIComponent(batchId)}`, { method: 'GET' });
+}
+
+/**
+ * One person's outcome in a finished batch — from a callback or from polling, which carry the
+ * same body.
+ *
+ * Per Ash's reference (2 Dec 2026): `applicant_results[]` holds each person's `status` and
+ * either a `snapshot_id` or an `error` with `error_code`; the snapshots themselves arrive in
+ * `snapshots[]`. A snapshot is found by the id its result row names (also the last segment of
+ * its hosted URL), or by the person's id, so the match never depends on array order.
+ *
+ * @returns {{snapshot: object} | {error: {code: string|null, message: string}} | null}
+ */
+export function resultFor(status, sourcePersonId) {
+  const row = (status?.applicant_results ?? []).find((r) => r.source_person_id === sourcePersonId);
+  const snaps = status?.snapshots ?? [];
+  const idOf = (s) => s.snapshot_id ?? s.id ?? String(s.assets?.snapshot_url ?? '').split('/').pop();
+  const snapshot = row?.snapshot
+    ?? (row?.snapshot_id && snaps.find((s) => idOf(s) === row.snapshot_id))
+    ?? snaps.find((s) => s.source_person_id === sourcePersonId);
+  if (snapshot) return { snapshot };
+  if (!row) return null;
+  return { error: { code: row.error_code ?? null, message: row.error ?? `Sam reported ${row.status ?? 'no result'}` } };
+}
+
+const DONE = new Set(['complete', 'completed', 'failed', 'error', 'cancelled']);
+
+/**
+ * Polls a batch until it finishes, or until it is clear it will not.
+ *
+ * Sam times a batch out at 270 s — but counts from when it STARTS. On 2026-12-01 a batch sat
+ * in `queued` with `started_at: null` for as long as anyone watched, so a deadline that only
+ * covered running would wait forever. A batch that has not started within `startWithinMs` is
+ * reported as `never-started`, and the caller scores those people one at a time instead.
+ *
+ * Elapsed time is measured on this side, from when waiting began, so clock skew between the
+ * two systems cannot matter.
+ *
+ * @returns {Promise<{outcome: 'done'|'never-started'|'timed-out', status: object}>}
+ */
+export async function waitForBatch(batchId, {
+  status = batchStatus, startWithinMs = 120_000, finishWithinMs = 330_000, pollMs = 10_000,
+  onUpdate = () => {}, now = Date.now, sleep: wait = sleep,
+} = {}) {
+  const began = now();
+  for (;;) {
+    const st = await status(batchId);
+    onUpdate(st);
+    if (st.completed_at || DONE.has(String(st.status))) return { outcome: 'done', status: st };
+    const waited = now() - began;
+    if (!st.started_at && waited >= startWithinMs) return { outcome: 'never-started', status: st };
+    if (waited >= startWithinMs + finishWithinMs) return { outcome: 'timed-out', status: st };
+    await wait(pollMs);
+  }
 }
 
 /**

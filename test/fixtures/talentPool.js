@@ -32,6 +32,7 @@ export const appInfo = (id, { consent, extra = {}, over = {} } = {}) => {
   return {
     id: `app-${id}`,
     createdAt: `2026-10-0${id}T00:00:00.000Z`,
+    updatedAt: `2026-10-0${id}T00:00:00.000Z`,
     status: 'Archived',
     candidate: { id: `cand-${id}`, name: `Person ${id}` },
     job: { id: 'job-ae', title: 'Account Executive' },
@@ -59,12 +60,30 @@ export const candidateInfo = (id) => ({
   creditedToUser: { id: 'u1' },
 });
 
+/**
+ * The same application after the candidate applied to the same job again. Verified live on
+ * 2026-11-06: Ashby adds a submission to the existing application — newest first — rather
+ * than creating a new one, and moves the application's `updatedAt`.
+ */
+export const resubmitted = (info, consent, updatedAt) => {
+  const [latest] = info.applicationFormSubmissions;
+  const n = info.applicationFormSubmissions.length + 1;
+  return {
+    ...info,
+    updatedAt,
+    applicationFormSubmissions: [
+      { ...latest, id: `${info.id}-sub-${n}`, submittedValues: { ...latest.submittedValues, sam_other_roles: consent } },
+      ...info.applicationFormSubmissions,
+    ],
+  };
+};
+
 /** A fake Ashby: list, form, candidate and résumé, each counting its calls. */
 export const ashby = (apps) => {
   const calls = { form: 0, candidate: 0, resume: 0 };
   return {
     calls,
-    listApplications: async () => apps.map((a) => ({ id: a.id, createdAt: a.createdAt, candidate: a.candidate, job: a.job, status: a.status })),
+    listApplications: async () => apps.map((a) => ({ id: a.id, createdAt: a.createdAt, updatedAt: a.updatedAt, candidate: a.candidate, job: a.job, status: a.status })),
     readForm: async (id) => { calls.form++; return apps.find((a) => a.id === id); },
     readCandidate: async (id) => { calls.candidate++; return candidateInfo(id.replace('cand-', '')); },
     fetchResume: async (handle) => { calls.resume++; return { filename: handle.name, contentType: 'application/pdf', bytes: Buffer.from('pdf') }; },

@@ -158,6 +158,7 @@ export function composeNote(snapshot, dossierUrl, attachment = null) {
   lines.push('');
   if (attachment) lines.push(`Full Snapshot attached to this candidate: ${attachment.filename}${attachmentSuffix(attachment)}`);
   lines.push(`Evidence, interview audio and the original resume: ${dossierUrl}`);
+  if (s.samPdfUrl) lines.push(`The Snapshot as a PDF: ${s.samPdfUrl}`);
   return lines.join('\n');
 }
 
@@ -391,7 +392,8 @@ export function composeNoteHtml(snapshot, dossierUrl, attachment = null, ref = n
     // Provenance and the route to everything this note left out.
     `<p><i>Graded by Sam against the job description.</i>`
       + `${attachment ? ` Full report: <b>${esc(attachment.filename)}</b>.` : ''}`
-      + `${dossierUrl ? ` <a href="${esc(dossierUrl)}">Open on Sam →</a>` : ''}</p>`,
+      + `${dossierUrl ? ` <a href="${esc(dossierUrl)}">Open on Sam →</a>` : ''}`
+      + `${snapshot.samPdfUrl ? ` · <a href="${esc(snapshot.samPdfUrl)}">PDF →</a>` : ''}</p>`,
   ].filter(Boolean).join('');
 }
 

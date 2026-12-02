@@ -78,7 +78,15 @@ function requireField(payload, path, value, expected) {
  *                        does not match the record it sits on is the most alarming possible
  *                        way to find that out.
  */
+// Sam adds fields within a version and never renames or removes one, so only a different
+// version can mean a field we read has changed meaning. Absent is read as 1, as sent before
+// the version was stamped.
+const SCHEMA_VERSION = 1;
+
 export function snapshotFromSamPayload(sam, ashby) {
+  if (sam?.schema_version != null && Math.trunc(Number(sam.schema_version)) !== SCHEMA_VERSION) {
+    throw new SamPayloadError('schema_version', `${SCHEMA_VERSION}`, sam.schema_version);
+  }
   requireField(sam, 'match.percent', sam?.match?.percent, 'a number 0-100');
   requireField(sam, 'role_anchors.items', sam?.role_anchors?.items, 'an array of anchors');
   requireField(sam, 'net_read', sam?.net_read, 'a paragraph');
