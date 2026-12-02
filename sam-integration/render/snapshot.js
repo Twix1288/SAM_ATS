@@ -115,7 +115,10 @@ export async function renderSnapshotPdf(input) {
       + 'Their Ashby record carries it correctly.'];
   }
 
-  const doc = await PDFDocument.create();
+  // No clock in the bytes. pdf-lib stamps the wall-clock time into every document by default,
+  // so the same Snapshot rendered twice came out different — and the attachment is deduped by
+  // a fingerprint of its bytes, so every re-delivery attached a second copy.
+  const doc = await PDFDocument.create({ updateMetadata: false });
   doc.setTitle(`Sam Snapshot — ${s.candidate.name}`);
   doc.setSubject(s.scoreIsPublishable === false
     ? `${s.role.title} · not scored — the evidence does not support a match percentage`

@@ -247,3 +247,37 @@ Not a schema — the actual substance, for one real person:
 Every sentence there is doing a job. The reasoning is specific enough to disagree with, the
 evidence is checkable, the gap is named rather than buried, and the one thing a résumé could
 never show is marked as never asked instead of counted as a failure.
+
+---
+
+## Checked against the live endpoint — 1 Dec 2026
+
+Every line of Sam's capability list, tried against `app.launchsam.com` with synthetic applicants
+(no real person's résumé, nothing written to Ashby).
+
+| Capability | Live result |
+|---|---|
+| Register a job, see the anchors | **Works.** `job_id`, `anchors[]` (each with `weight` core/supporting and a rationale), `anchor_set_changed` on a re-post |
+| Score one person | **Works.** Full snapshot in the response, 35 s for a one-page résumé |
+| No double-scoring | **Works.** Same person + job again: stored snapshot in under 1 s, `reused_prior_score: true` |
+| Hosted output | **Works.** `assets.snapshot_url` and `assets.snapshot_pdf_url` on every snapshot |
+| Typed errors | **Works.** `resume_image_only` 422, `resume_unreadable` 422, `job_not_registered` 404, `jd_too_thin` 422, `batch_not_found` 404 |
+| Versioned payload | **Partly.** `schema_version: 1` is on the snapshot. Job, batch and error responses carry none |
+| Score a group | **Not working.** A 3-person batch accepted with 202, then sat in `queued` with `started_at: null` for 20+ minutes |
+| Per-applicant isolation, batch timeouts, callback, poll results, cohort ranking | **Could not be checked** — all of them need a batch that runs |
+
+**For Sam's team, two things:**
+
+1. **Batches never start.** Batch `242e3d69-968d-4d8a-80a5-6b38660eec55` (job `fd9e3e58…`) was
+   created 19:36 UTC and is still `queued`. The 270 s batch timeout appears to count from the
+   start, so a batch that never starts never times out either — "nothing hangs forever" does
+   not yet hold for `queued`.
+2. **`schema_version` is only on snapshots.** The capability list says every response.
+
+**What the integration does about it** (`sam/client.js`, `scripts/sam-run.js`): errors carry
+Sam's code and are reported in plain words, with whether another pass can help; a one-person
+score is given 150 s, beyond Sam's own 90 s; a batch that has not started within 2 minutes, or
+runs past 270 s plus a margin, is scored one person at a time instead, which is safe because
+Sam returns a stored score rather than scoring twice; `anchor_set_changed` raises an alert
+naming how many people were graded against the old anchors; a payload whose
+`schema_version` is not 1 is refused rather than misread.

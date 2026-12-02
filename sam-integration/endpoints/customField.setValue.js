@@ -144,8 +144,8 @@ export async function setSamScores({ applicationId, snapshot, deliveryId }) {
   // are about to write and wrong for one we are not. Resolving the whole of
   // SAM_CUSTOM_FIELDS meant that adding a declaration — `Sam Confirmed`, written by the
   // conversation and never by this function — made EVERY score write fail in any org that
-  // had not provisioned it yet. Caught by preflight against the simulator; in a client org
-  // it would have been every candidate's fields silently not landing after an upgrade.
+  // had not provisioned it yet. Caught before release; in a client org it would have been
+  // every candidate's fields silently not landing after an upgrade.
   const ids = await resolveCustomFieldIds(values.map((v) => v.field.name));
 
   const wire = (list) => list.map(({ field, value }) => ({ fieldId: ids.get(field.name), fieldValue: value }));

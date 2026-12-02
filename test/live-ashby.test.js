@@ -30,7 +30,8 @@ import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { ASHBY_BASE_URL, ENDPOINTS, CUSTOM_FIELD_OBJECT } from '../shared/ashby-contract.js';
 
-const KEY = process.env.ASHBY_API_KEY;
+// Either name: .env carries ASHBY_KEY, and the client accepts both.
+const KEY = process.env.ASHBY_API_KEY ?? process.env.ASHBY_KEY;
 const APPLICATION_ID = process.env.ASHBY_LIVE_APPLICATION_ID;
 const FIELD_TITLE = process.env.ASHBY_LIVE_FIELD_TITLE ?? 'Sam Role Fit';
 const COVERAGE_TITLE = process.env.ASHBY_LIVE_COVERAGE_TITLE ?? 'Sam Evidence Coverage';

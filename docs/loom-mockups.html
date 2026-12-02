@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sam mock-ups for the Loom</title>
+<style>
+  /* Three screens that do not exist yet, one per section, to record in the Loom. Light only: it is filmed. */
+  :root { --bg: #f4f7f6; --surface: #fff; --sunk: #eef3f1; --ink: #13201d; --muted: #55635f; --rule: #d9e3e0;
+    --sam: #0f766e; --sam-soft: #e2f1ee; --mock: #6d4ed6; --mock-soft: #efebfc; --warn: #8a5300; --no: #b42318; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.55 -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; }
+  section { min-height: 100vh; padding: 48px max(16px, 5vw); display: flex; flex-direction: column; gap: 18px; justify-content: center; max-width: 1100px; margin: 0 auto; }
+  h1 { margin: 0; font-size: 26px; } h2 { margin: 0; font-size: 15px; }
+  .label { font: 600 12px/1 ui-monospace, Menlo, monospace; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  .frame { border: 1px solid var(--rule); border-radius: 14px; overflow: hidden; background: var(--bg); box-shadow: 0 12px 40px #13201d14; }
+  .bar { display: flex; align-items: center; gap: 10px; padding: 10px 14px; background: var(--sunk); border-bottom: 1px solid var(--rule); font: 13px ui-monospace, Menlo, monospace; color: var(--muted); }
+  .dots { display: flex; gap: 6px; } .dots i { width: 10px; height: 10px; border-radius: 50%; background: var(--rule); display: block; }
+  .tag { margin-left: auto; font: 600 11px/1 ui-monospace, Menlo, monospace; padding: 5px 9px; border-radius: 999px; background: var(--mock-soft); color: var(--mock); }
+  .body { padding: 26px; display: flex; flex-direction: column; gap: 18px; overflow-x: auto; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; }
+  .logo { width: 30px; height: 30px; border-radius: 8px; background: var(--sam); color: #fff; display: grid; place-items: center; }
+  .steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+  @media (max-width: 900px) { .steps { grid-template-columns: 1fr 1fr; } }
+  .step { background: var(--surface); border: 1px solid var(--rule); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 10px; font-size: 14px; }
+  .step.done { border-color: var(--sam); }
+  .check { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
+  .check li::before { content: "✓  "; color: var(--sam); font-weight: 700; }
+  .field { font: 13px ui-monospace, Menlo, monospace; border: 1px solid var(--rule); border-radius: 8px; padding: 9px 10px; color: var(--muted); background: var(--surface); }
+  .btn { background: var(--sam); color: #fff; border-radius: 8px; padding: 8px 14px; font-weight: 600; width: fit-content; font-size: 14px; }
+  .note { color: var(--muted); font-size: 13px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; background: var(--surface); border-radius: 10px; overflow: hidden; }
+  th, td { text-align: left; padding: 12px 14px; border-bottom: 1px solid var(--rule); vertical-align: middle; }
+  th { font: 600 11.5px ui-monospace, Menlo, monospace; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); background: var(--sunk); }
+  tr:last-child td { border-bottom: 0; }
+  .num { font-variant-numeric: tabular-nums; font-family: ui-monospace, Menlo, monospace; }
+  .toggle { display: inline-block; width: 34px; height: 19px; border-radius: 999px; background: var(--rule); position: relative; vertical-align: middle; margin-right: 8px; }
+  .toggle::after { content: ""; position: absolute; top: 2px; left: 2px; width: 15px; height: 15px; border-radius: 50%; background: #fff; }
+  .toggle.on { background: var(--sam); } .toggle.on::after { left: 17px; }
+  .chip { display: inline-block; font-size: 12.5px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--rule); white-space: nowrap; }
+  .chip.p { border-color: var(--warn); color: var(--warn); } .chip.x { border-color: var(--no); color: var(--no); }
+  .chip.q { border-style: dashed; color: var(--muted); }
+  .filters { display: flex; gap: 8px; flex-wrap: wrap; }
+  .filters span { font-size: 13px; padding: 6px 12px; border-radius: 999px; background: var(--surface); border: 1px solid var(--rule); }
+  .filters span.on { background: var(--sam); color: #fff; border-color: var(--sam); }
+</style></head><body>
+
+<section id="connect">
+  <span class="label">Mock-up 1 · Scene 1 · onboarding</span>
+  <div class="frame">
+    <div class="bar"><span class="dots"><i></i><i></i><i></i></span>app.launchsam.com/connect/ashby<span class="tag">MOCK-UP</span></div>
+    <div class="body">
+      <div class="brand"><span class="logo">S</span>Connect Sam to your Ashby</div>
+      <div class="steps">
+        <div class="step done"><h2>1 · Paste your Ashby API key</h2><div class="field">•••••••••••••••••••• b7Qk</div><span class="btn">Check access</span></div>
+        <div class="step done"><h2>2 · What the key can do</h2><ul class="check"><li>Read candidates and applications</li><li>Write notes, files, fields and tags</li><li>Read jobs and postings</li><li>Create fields and tags</li></ul></div>
+        <div class="step done"><h2>3 · Set up in your Ashby</h2><ul class="check"><li>9 fields on applications</li><li>5 fields on jobs, incl. <b>Sam Grading</b></li><li>Tags: ⭐ Sam Graded, Strong, Solid, Partial, Not a match</li></ul><span class="note">You configure nothing.</span></div>
+        <div class="step"><h2>4 · Two things left, in Ashby</h2><span>Tick <b>Sam Grading</b> on the jobs Sam should grade.</span><span class="note">Optional: add <i>Let Sam consider me for other roles</i> to your application form.</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="jobs">
+  <span class="label">Mock-up 2 · Scene 3 · turning Sam on from Sam's side</span>
+  <div class="frame">
+    <div class="bar"><span class="dots"><i></i><i></i><i></i></span>app.launchsam.com/jobs<span class="tag">MOCK-UP</span></div>
+    <div class="body">
+      <div class="brand"><span class="logo">S</span>Your jobs in Ashby</div>
+      <table>
+        <thead><tr><th>Job</th><th>Status</th><th>Sam grading</th><th>Graded</th></tr></thead>
+        <tbody>
+          <tr><td>Account Executive</td><td>Open</td><td><span class="toggle on"></span>On</td><td class="num">4 · next pass grades the rest</td></tr>
+          <tr><td>Director of Platform Engineering</td><td>Open</td><td><span class="toggle on"></span>On</td><td class="num">1</td></tr>
+          <tr><td>Recruiter</td><td>Open</td><td><span class="toggle on"></span>On</td><td class="num">1</td></tr>
+          <tr><td>Backend Engineer</td><td>Open</td><td><span class="toggle on"></span>On</td><td class="num">1</td></tr>
+          <tr><td>Frontend Engineer</td><td>Open</td><td><span class="toggle on"></span>On</td><td class="num">1</td></tr>
+          <tr><td>Head of Testing</td><td>Draft</td><td><span class="toggle"></span>Off</td><td class="note">no posting text to grade against yet</td></tr>
+        </tbody>
+      </table>
+      <span class="note">Each switch writes the same <b>Sam Grading</b> field on the job in Ashby, so the two never disagree.</span>
+    </div>
+  </div>
+</section>
+
+<section id="list">
+  <span class="label">Mock-up 3 · Scene 4 · what the candidate list could show</span>
+  <div class="frame">
+    <div class="bar"><span class="dots"><i></i><i></i><i></i></span>Account Executive · candidates<span class="tag">MOCK-UP</span></div>
+    <div class="body">
+      <div class="filters"><span class="on">All</span><span>⭐ Sam · Strong</span><span>⭐ Sam · Solid</span><span>⭐ Sam · Partial</span><span>⭐ Sam · Not a match</span><span>Not yet analysed</span></div>
+      <table>
+        <thead><tr><th>Candidate</th><th>Sam</th><th class="num">Role fit ↓</th><th>Pool rank</th></tr></thead>
+        <tbody>
+          <tr><td>Jamar Herzog</td><td><span class="chip p">⭐ Sam · Partial</span></td><td class="num">65%</td><td class="num">1 of 4</td></tr>
+          <tr><td>Casey Rehearsal</td><td><span class="chip x">⭐ Sam · Not a match</span></td><td class="num">59%</td><td class="num">2 of 4</td></tr>
+          <tr><td>Jim Halpert</td><td><span class="chip x">⭐ Sam · Not a match</span></td><td class="num">50%</td><td class="num">3 of 4</td></tr>
+          <tr><td>Creed Fraudster</td><td><span class="chip x">⭐ Sam · Not a match</span></td><td class="num">15%</td><td class="num">4 of 4</td></tr>
+          <tr><td>Talent Pool Demo No</td><td><span class="chip q">not yet analysed</span></td><td class="num">—</td><td>—</td></tr>
+          <tr><td>Morgan Example</td><td><span class="chip q">not yet analysed</span></td><td class="num">—</td><td>—</td></tr>
+        </tbody>
+      </table>
+      <span class="note">The tags and filters exist in Ashby today. A sortable <b>Role fit</b> column and a <b>not yet analysed</b> marker are the parts Ashby may not allow, or we have not built.</span>
+    </div>
+  </div>
+</section>
+</body></html>

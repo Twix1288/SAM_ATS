@@ -41,6 +41,12 @@ export const ENDPOINTS = {
   createNote: '/candidate.createNote',
 
   /**
+   * Name, email, phone, location and links on the candidate. Returns the updated candidate.
+   * `location` takes `{city}` and Ashby geocodes it (verified 2026-11-19).
+   */
+  updateCandidate: '/candidate.update',
+
+  /**
    * CORRECTED — prefer the batch form. Firing several single setValue calls
    * concurrently at the same object has a documented race condition, and Sam writes
    * four fields at once.
@@ -251,7 +257,8 @@ export const SAM_CUSTOM_FIELDS = {
  */
 export const SAM_JOB_FIELDS = {
   grading: { name: 'Sam Grading', type: 'Boolean' },
-  graded: { name: 'Sam Candidates Graded', type: 'Number' },
+
+  graded:{ name: 'Sam Candidates Graded', type: 'Number' },
   medianFit: { name: 'Sam Median Role Fit', type: 'Number' },
   lastRun: { name: 'Sam Last Run', type: 'String' },
 
@@ -265,4 +272,21 @@ export const SAM_JOB_FIELDS = {
    * there is a cohort to notice it across.
    */
   cohortFinding: { name: 'Sam Cohort Finding', type: 'String' },
+};
+
+/**
+ * The candidate's own tick: "Let Sam consider me for other roles".
+ *
+ * A Yes/No question the CLIENT adds to its Ashby application form — the API has no way to
+ * add form questions (verified: no applicationForm write endpoint exists), so this is the one
+ * step of setup that happens in Ashby's form editor. Found by its wording, because Ashby
+ * generates the path for a custom question and the wording is the only thing we control.
+ *
+ * Yes means the candidate agreed to Sam keeping their profile and grading what they are good
+ * and bad at, for roles beyond the one they applied to. Anything else — No, unanswered, a
+ * form without the question — means nothing about them leaves Ashby for the pool.
+ */
+export const SAM_TALENT_POOL_QUESTION = {
+  title: process.env.SAM_TALENT_POOL_QUESTION ?? 'Let Sam consider me for other roles',
+  type: 'Boolean',
 };

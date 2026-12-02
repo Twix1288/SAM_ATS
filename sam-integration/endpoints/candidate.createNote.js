@@ -18,7 +18,7 @@
  * on one would degrade invisibly.
  */
 import { ENDPOINTS } from '../../shared/ashby-contract.js';
-import { post } from './client.js';
+import { post, postAll } from './client.js';
 import { askOf, impactOf } from '../delivery/openQuestions.js';
 
 const pct = (n) => `${Math.round(n * 100)}%`;
@@ -158,6 +158,7 @@ export function composeNote(snapshot, dossierUrl, attachment = null) {
   lines.push('');
   if (attachment) lines.push(`Full Snapshot attached to this candidate: ${attachment.filename}${attachmentSuffix(attachment)}`);
   lines.push(`Evidence, interview audio and the original resume: ${dossierUrl}`);
+  if (s.samPdfUrl) lines.push(`The Snapshot as a PDF: ${s.samPdfUrl}`);
   return lines.join('\n');
 }
 
@@ -237,6 +238,18 @@ export function composeNote(snapshot, dossierUrl, attachment = null) {
  */
 /** How many open items the note shows — and therefore how many a reply can answer. */
 export const ASK_LIMIT = 3;
+
+/**
+ * How to answer, on every note that asks.
+ *
+ * "A new note", not "reply on this note": a note added to the candidate is what
+ * candidate.listNotes returns, and whether a threaded reply in Ashby's UI comes back through
+ * the API at all is not something the API can tell us. And "Sam Y", not a bare "Y": a bare
+ * yes in a feed is usually somebody answering a colleague, so only a numbered answer or one
+ * addressed to Sam is read.
+ */
+export const REPLY_HINT = 'Reply in a new note on this candidate — <b>1Y 2N</b>, one Y or N per number, '
+  + 'or <b>Sam Y</b> if they all check out — and Sam puts it on the record.';
 
 export function composeNoteHtml(snapshot, dossierUrl, attachment = null, ref = null, questions = null) {
   const s = snapshot;
@@ -374,13 +387,13 @@ export function composeNoteHtml(snapshot, dossierUrl, attachment = null, ref = n
     // already numbered and already the open items, so the reply instruction belongs on it.
     // One note per grading, and the numbers a recruiter answers are the numbers they read.
     ask ? heading('? ASK IN INTERVIEW') + `<ol>${ask}</ol>`
-      + (ref ? `<p><i>Found out since? Reply <b>1Y 2N</b> on this note and Sam puts it on `
-        + `the record.</i> <code>${esc(ref)}</code></p>` : '') : '',
+      + (ref ? `<p><i>Found out since? ${REPLY_HINT}</i> <code>${esc(ref)}</code></p>` : '') : '',
 
     // Provenance and the route to everything this note left out.
     `<p><i>Graded by Sam against the job description.</i>`
       + `${attachment ? ` Full report: <b>${esc(attachment.filename)}</b>.` : ''}`
-      + `${dossierUrl ? ` <a href="${esc(dossierUrl)}">Open on Sam →</a>` : ''}</p>`,
+      + `${dossierUrl ? ` <a href="${esc(dossierUrl)}">Open on Sam →</a>` : ''}`
+      + `${snapshot.samPdfUrl ? ` · <a href="${esc(snapshot.samPdfUrl)}">PDF →</a>` : ''}</p>`,
   ].filter(Boolean).join('');
 }
 
@@ -397,6 +410,22 @@ export async function createSnapshotNote({
   const alreadyPosted = (body) => () => noteAlreadyExists(candidateId, noteFingerprint(body));
 
   if (format === 'html') {
+    // Looked for BEFORE the first post, not only before a retry. A webhook replayed after a
+    // restart, a second event for the same application, a merge re-asserting the note — each
+    // used to post the same scorecard again, because the in-memory dedupe was gone and the
+    // retry-only check never ran. One read per delivery, against a budget of 1000 a minute.
+    // A failed check is not a reason to withhold the note; the retry's check still applies.
+    const existing = await alreadyPosted(html)().catch(() => null);
+    if (existing) {
+      return {
+        format: 'text/html', body: html, plain,
+        referencesAttachment: Boolean(attachment),
+        deduplicated: true,
+        noteId: existing.id ?? null,
+        createdAt: existing.createdAt ?? null,
+        carriesQuestions: sameNote(existing.content, html),
+      };
+    }
     try {
       // `verify` returns the EXISTING note when a retry finds the first attempt landed, so
       // the result tells the caller whether anything was actually posted. That matters now
@@ -412,9 +441,20 @@ export async function createSnapshotNote({
         format: 'text/html', body: html, plain,
         referencesAttachment: Boolean(attachment),
         deduplicated: res?.deduplicated === true,
+        // Ashby's own id and time for the note. A reply is read from after THIS note.
+        noteId: res?.id ?? null,
+        createdAt: res?.createdAt ?? null,
+        // A note found already on the record may be THIS delivery's own, its response lost —
+        // or an earlier delivery's, asking something else. The fingerprint stops before the
+        // questions, so it cannot tell them apart; comparing the whole note can.
+        carriesQuestions: res?.deduplicated === true && sameNote(res.content, html),
       };
     } catch (err) {
-      if (!(err?.status >= 400 && err.status < 500)) throw err;
+      // Only a REJECTED HTML body falls back to plain text. A 429 or 408 is a 4xx too, and
+      // used to fall back as well — posting a note with no numbered questions and no
+      // reference, while the questions were recorded as asked against a note nobody could
+      // answer.
+      if (!(err?.status >= 400 && err.status < 500) || err.retryable) throw err;
     }
   }
 
@@ -427,8 +467,21 @@ export async function createSnapshotNote({
     format: 'text/plain', body: plain, plain,
     referencesAttachment: Boolean(attachment),
     deduplicated: res?.deduplicated === true,
+    noteId: res?.id ?? null,
+    createdAt: res?.createdAt ?? null,
   };
 }
+
+/**
+ * Whether a stored note says exactly what `html` says — so its numbered questions are these
+ * ones, in this order.
+ *
+ * Letters only. Ashby gives back flattened text with its own bullets and list numbers, so
+ * those cannot be compared, and a looser test — "the labels appear in order" — was fooled by
+ * the same labels sitting in the WATCH list of an older note that asked something else.
+ */
+const lettersOf = (text) => normaliseNoteText(text).toLowerCase().replace(/[^\p{L}]/gu, '');
+const sameNote = (stored, html) => Boolean(stored) && lettersOf(stored) === lettersOf(html);
 
 /**
  * Asks Ashby whether this exact note is already on the candidate.
@@ -438,9 +491,10 @@ export async function createSnapshotNote({
  */
 export async function noteAlreadyExists(candidateId, fingerprint) {
   if (!fingerprint) return null;
-  const notes = await post(ENDPOINTS.listNotes, { candidateId });
+  // Every page: on a busy candidate the earlier copy is not necessarily on the first one.
+  const notes = await postAll(ENDPOINTS.listNotes, { candidateId });
   const hit = (notes ?? []).find((n) => normaliseNoteText(noteText(n)).includes(fingerprint));
-  return hit ? { id: hit.id, createdAt: hit.createdAt, deduplicated: true } : null;
+  return hit ? { id: hit.id, createdAt: hit.createdAt, deduplicated: true, content: noteText(hit) } : null;
 }
 
 /**

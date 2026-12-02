@@ -243,7 +243,9 @@ async function bindOne(doc, source, fonts) {
  *                    bound: object[], skipped: object[], detail: string}>}
  */
 export async function stitchSnapshot({ snapshotBytes, sources = [] }) {
-  const doc = await PDFDocument.load(snapshotBytes);
+  // updateMetadata: false for the same reason as in render/snapshot.js — a load re-stamps the
+  // modification time, which made identical inputs produce different, un-dedupable files.
+  const doc = await PDFDocument.load(snapshotBytes, { updateMetadata: false });
   const snapshotPages = doc.getPageCount();
   const fonts = {
     reg: await doc.embedFont(StandardFonts.Helvetica),

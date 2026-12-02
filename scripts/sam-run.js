@@ -10,29 +10,31 @@
  *   3. gate every application locally (enrolled, active, not already delivered)
  *   4. fetch each survivor's résumé from Ashby
  *   5. POST /api/v1/snapshots/batch — ONE call per job, not per candidate
- *   6. poll until scored
+ *   6. poll until scored; a batch Sam never starts is scored one person at a time instead
  *   7. map Sam's payload and write four surfaces onto each Ashby record
  *
  * WHY IT POLLS. Sam returns results by callback, which is the right design and needs a
  * public HTTPS endpoint we do not have from a laptop. `GET /api/v1/snapshots/batch/{id}` is
  * the documented alternative and is what this uses. In production the callback replaces
- * steps 6 — see the note on duplicate callbacks in sam/client.js.
+ * step 6; Sam retries a callback, so the receiver must treat a second arrival as done.
  *
  * COST DISCIPLINE. Scoring is the only thing here that costs money, so everything cheap
  * happens first: the gate refuses before a résumé is downloaded, and the ledger refuses
  * before the gate. A candidate already delivered never reaches Sam.
  */
-import { syncEnrolmentFromAshby, pullJobDescription, descriptionFor } from '../sam-integration/services/jobDescriptions.js';
+import { syncEnrolmentFromAshby, pullJobDescription } from '../sam-integration/services/jobDescriptions.js';
 import { sweep, OUTCOME } from '../sam-integration/delivery/sweep.js';
-import { deliverSnapshot } from '../sam-integration/delivery/pipeline.js';
-import { snapshotFromSamPayload } from '../sam-integration/ingest/samPayload.js';
-import { fetchCandidateDocuments, stitchSourcesFrom } from '../sam-integration/ingest/ashbyFile.js';
-import { registerJob, submitBatch, submitOne, batchStatus } from '../sam-integration/sam/client.js';
+import { fetchCandidateDocuments } from '../sam-integration/ingest/ashbyFile.js';
+import { readForm, toSamApplicant } from '../sam-integration/ingest/applicationForm.js';
+import { registerJob, submitBatch, submitOne, batchStatus, waitForBatch, explainSamError } from '../sam-integration/sam/client.js';
+import { raiseAlert, ALERT, SEVERITY } from '../sam-integration/delivery/alerts.js';
 import { post } from '../sam-integration/endpoints/client.js';
-import { setSamScores } from '../sam-integration/endpoints/customField.setValue.js';
-import { setJobSummary } from '../sam-integration/endpoints/job.setSummary.js';
-import { cohortFor, MIN_COHORT } from '../sam-integration/delivery/cohort.js';
-import { lookup, entriesForJob } from '../sam-integration/delivery/ledger.js';
+import { MIN_COHORT } from '../sam-integration/delivery/cohort.js';
+import { entriesForJob, wasDelivered, recordFailure, reload } from '../sam-integration/delivery/ledger.js';
+import {
+  LOCK, recordBatch, markBatchDelivered, pendingBatches, inFlight, deliverBatch, deliverScored, refreshCohort,
+} from '../sam-integration/delivery/samResults.js';
+import { withLock } from '../sam-integration/delivery/files.js';
 import { collectReplies, replyCandidatesFrom, REPLY } from '../sam-integration/delivery/collectReplies.js';
 import { readFileSync, existsSync } from 'node:fs';
 
@@ -41,7 +43,9 @@ const D = '\x1b[90m'; const C = '\x1b[36m'; const O = '\x1b[0m';
 
 const DELIVER = process.argv.includes('--deliver');
 const COMPANY = process.env.SAM_COMPANY_ID ?? 'ashby-sandbox';
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// `--only=Casey,Morgan`: just these people, by name — a live check on test candidates.
+const ONLY = (process.argv.find((a) => a.startsWith('--only='))?.slice(7) ?? '')
+  .split(',').map((n) => n.trim().toLowerCase()).filter(Boolean);
 
 console.log(`\n${B}Sam · full run${O}  ${DELIVER ? `${R}WRITING TO REAL RECORDS${O}` : `${D}dry run${O}`}\n`);
 
@@ -67,19 +71,26 @@ if (existsSync(ledgerFile)) {
     onResult: (r) => {
       if (r.outcome === REPLY.waiting || r.outcome === REPLY.notAsked
         || r.outcome === REPLY.alreadyRecorded) return;
-      const who = [r.reply?.by?.firstName, r.reply?.by?.lastName].filter(Boolean).join(' ') || 'a reviewer';
-      if (r.outcome === REPLY.unparseable) {
-        console.log(`  ${Y}${r.name.padEnd(22)}${O}${D}a reply that answers nothing — left open${O}`);
+      if (r.outcome === REPLY.failed) {
+        console.log(`  ${R}${r.name.padEnd(22)}${O}${D}could not read the feed — ${String(r.error).slice(0, 60)}${O}`);
         return;
       }
-      console.log(`  ${G}${r.name.padEnd(22)}${O}${who} answered ${r.resolved.length} of ${r.asked}`
+      for (const u of r.unread ?? []) {
+        const who = [u.by?.firstName, u.by?.lastName].filter(Boolean).join(' ') || 'a reviewer';
+        console.log(`  ${Y}${r.name.padEnd(22)}${O}${D}${who}'s note did not read as an answer — left open${O}`);
+      }
+      if (!r.answered?.length) return;
+      const who = [...new Set(r.answered.map((a) => [a.by?.firstName, a.by?.lastName].filter(Boolean).join(' ') || 'a reviewer'))].join(' and ');
+      console.log(`  ${G}${r.name.padEnd(22)}${O}${who} answered ${r.answered.length} of ${r.asked}`
         + `${r.outcome === REPLY.recorded ? '' : `${D} (dry run — not recorded)${O}`}`);
-      for (const a of r.resolved) console.log(`      ${a.confirmed ? '✅' : '❌'} ${D}${a.label}${O}`);
+      for (const a of r.answered) console.log(`      ${a.confirmed ? '✅' : '❌'} ${D}${a.label}${O}`);
     },
   });
+  if (replies.locked) console.log(`  ${Y}another pass is recording replies right now — skipped here${O}`);
   const nothing = !replies.recorded && !replies.read && !replies.unparseable;
   console.log(`  ${D}${nothing ? 'nothing new' : `${replies.recorded || replies.read} answered`}`
-    + `${replies.waiting ? ` · ${replies.waiting} still waiting on a reply` : ''}${O}`);
+    + `${replies.waiting ? ` · ${replies.waiting} still waiting on a reply` : ''}`
+    + `${replies.failed ? ` · ${replies.failed} could not be read, retried next pass` : ''}${O}`);
 }
 
 // ── 3. register each job with Sam ────────────────────────────────────────────
@@ -88,46 +99,73 @@ const samJobs = new Map();
 for (const jobId of enrolment.enrolled) {
   const d = await pullJobDescription(jobId);
   try {
-    const reg = await registerJob({ ashbyJobId: jobId, companyId: COMPANY, title: d.jobTitle, description: d.text });
-    samJobs.set(jobId, reg);
-    console.log(`  ${G}${d.jobTitle.padEnd(34)}${O}${D}sam ${reg.job_id.slice(0, 8)} · ${reg.anchors.length} anchors${O}`);
+    const reg = await registerJob({
+      ashbyJobId: jobId, companyId: COMPANY, title: d.jobTitle, description: d.text, consentQuestionId: d.consentQuestionId,
+    });
+    samJobs.set(jobId, { ...reg, title: d.jobTitle });
+    console.log(`  ${G}${d.jobTitle.padEnd(34)}${O}${D}sam ${reg.job_id.slice(0, 8)} · ${reg.anchors.length} anchors${O}`
+      + `${reg.anchor_set_changed ? `  ${Y}anchors changed since it was last registered${O}` : ''}`);
+    // Sam's own word that the requirements moved — stronger than our description hash, which
+    // a typo fix also changes. Whoever was graded before now answers anchors that are gone.
+    const graded = reg.anchor_set_changed ? entriesForJob(jobId).length : 0;
+    if (graded) {
+      raiseAlert({
+        code: ALERT.staleScoreVisible,
+        severity: SEVERITY.warning,
+        message: `Sam re-derived the anchors for ${d.jobTitle}. ${graded} candidates were graded against the old set.`,
+        context: { jobId, samJobId: reg.job_id, graded },
+      });
+    }
     for (const a of reg.anchors) console.log(`      ${a.weight === 'core' ? `${B}core${O}` : `${D}supp${O}`} ${D}${a.anchor}${O}`);
   } catch (err) {
     // One job failing must not end the run. A transient DNS blip took down a whole pass
     // after another job had already registered — and the candidates on the jobs that DID
     // register were never scored, for a reason that had nothing to do with them.
     // An unregistered job simply has nobody gated into it below.
-    console.log(`  ${R}${d.jobTitle.padEnd(34)}${O}${D}not registered — ${String(err.message).slice(0, 60)}${O}`);
+    console.log(`  ${R}${d.jobTitle.padEnd(34)}${O}${D}not registered — ${explainSamError(err).plain.slice(0, 80)}${O}`);
   }
 }
 if (!samJobs.size) { console.log(`\n  ${R}No job could be registered with Sam. Nothing to do.${O}\n`); process.exit(1); }
 
 // ── 4. gate, and 5. fetch résumés ────────────────────────────────────────────
+/** Everything one person needs to be scored and written: record, form, résumé, and Sam's applicant. */
+async function itemFor(jobId, candidateId, applicationId) {
+  const candidate = await post('/candidate.info', { id: candidateId });
+  const docs = await fetchCandidateDocuments(candidate);       // refuses anyone with no résumé
+  const application = await readForm(applicationId);
+  return { jobId, application, candidate, docs, applicant: toSamApplicant({ candidate, application, resume: docs.resume }) };
+}
+
 console.log(`\n${C}Gating every application${O}`);
 const queue = [];
+const waiting = inFlight();   // sent in a batch whose results have not landed: never sent twice
 const pass = await sweep({
   scoreAndDeliver: async ({ application, jobId }) => {
     if (!samJobs.has(jobId)) throw new Error('its job is not registered with Sam this run');
-    const candidate = await post('/candidate.info', { id: application.candidate.id });
-    const docs = await fetchCandidateDocuments(candidate);       // refuses anyone with no résumé
-    queue.push({ application, jobId, candidate, docs });
-    return { outcome: 'queued-for-sam' };
+    const name = String(application.candidate?.name ?? '').toLowerCase();
+    if (ONLY.length && !ONLY.some((n) => name.includes(n))) return { skipped: true };
+    if (waiting.has(`${application.candidate.id}:${jobId}`)) return { inFlight: true };
+    queue.push(await itemFor(jobId, application.candidate.id, application.id));
+    return { queued: true };
   },
   onCandidate: (r) => {
-    if (r.outcome === OUTCOME.notActive || r.outcome === OUTCOME.notEnrolled) return;
-    const mark = r.outcome === OUTCOME.delivered ? `${G}queue ${O}`
-      : r.outcome === OUTCOME.alreadyDelivered ? `${D}done  ${O}`
-        : r.outcome === OUTCOME.failed ? `${R}FAIL  ${O}` : `${Y}${r.outcome.slice(0, 6)}${O}`;
-    console.log(`  ${mark}  ${(r.candidateName ?? '?').padEnd(22)}${D}${(r.jobTitle ?? '').slice(0, 34)}${r.detail ? ` · ${r.detail.slice(0, 40)}` : ''}${O}`);
+    if (r.outcome === OUTCOME.notActive || r.outcome === OUTCOME.notEnrolled || r.delivery?.skipped) return;
+    const mark = r.delivery?.inFlight ? `${D}wait  ${O}`
+      : r.outcome === OUTCOME.delivered ? `${G}queue ${O}`
+        : r.outcome === OUTCOME.alreadyDelivered ? `${D}done  ${O}`
+          : r.outcome === OUTCOME.failed ? `${R}FAIL  ${O}` : `${Y}${r.outcome.slice(0, 6)}${O}`;
+    const detail = r.delivery?.inFlight ? 'with Sam, waiting on its result' : r.detail;
+    console.log(`  ${mark}  ${(r.candidateName ?? '?').padEnd(22)}${D}${(r.jobTitle ?? '').slice(0, 34)}${detail ? ` · ${detail.slice(0, 40)}` : ''}${O}`);
   },
 });
 console.log(`  ${D}${pass.seen} seen · ${pass.notActive} not active · ${pass.notEnrolled} not enrolled · ${pass.alreadyDelivered} already done${O}`);
 
-if (!queue.length) { console.log(`\n  ${Y}nobody new to score.${O}\n`); process.exit(0); }
+const pending = pendingBatches();
 if (!DELIVER) {
-  console.log(`\n  ${D}dry run — ${queue.length} would go to Sam. Re-run with --deliver.${O}\n`);
+  console.log(`\n  ${D}dry run — ${queue.length} would go to Sam${pending.length ? `, and ${pending.length} earlier batches would be checked` : ''}. Re-run with --deliver.${O}\n`);
   process.exit(0);
 }
+if (!queue.length && !pending.length) { console.log(`\n  ${Y}nobody new to score.${O}\n`); process.exit(0); }
 
 /**
  * `--sync` scores one applicant at a time through POST /api/v1/snapshots, which returns the
@@ -135,219 +173,166 @@ if (!DELIVER) {
  *
  * Slower per candidate and far simpler, and it is the only path that completes without a
  * public callback endpoint. The batch path stays the production design; this is what makes a
- * laptop run, and a demo, possible.
+ * laptop run, and a demo, possible — and it is where a batch Sam never starts falls back to.
+ *
+ * WITH `SAM_CALLBACK_URL` set, a batch is sent and this run moves on: Sam posts the results to
+ * the receiver (`npm run sam:callback`). Without it, this run waits and polls. Either way the
+ * next run checks every batch still pending, so a callback that never comes costs time only.
  */
 const SYNC = process.argv.includes('--sync');
-const scored = new Map();   // jobId -> Sam's cohort_findings, collected as we go
-if (SYNC) {
-  console.log(`\n${C}Scoring${O}  ${D}one at a time, synchronously${O}`);
-  for (const item of queue) {
-    const samJobId = samJobs.get(item.jobId).job_id;
-    const d = descriptionFor(item.jobId);
-    let sam;
-    try {
-      const res = await submitOne({
-        samJobId,
-        applicant: {
-          source_person_id: item.candidate.id,
-          person_name: item.candidate.name,
-          resume_pdf_base64: item.docs.resume.bytes.toString('base64'),
-        },
-      });
-      sam = res.snapshot ?? res;
-      if (sam.cohort_findings?.length) scored.set(item.jobId, sam.cohort_findings);
-    } catch (err) {
-      console.log(`  ${R}failed${O}  ${item.candidate.name.padEnd(22)}${D}${String(err.message).slice(0, 70)}${O}`);
+const CALLBACK = process.env.SAM_CALLBACK_URL ?? null;
+const POLL_MS = Number(process.env.SAM_POLL_MS ?? 10_000);
+const START_WITHIN_MS = 120_000;
+const FINISH_WITHIN_MS = 330_000;
+const FINISHED = new Set(['complete', 'completed', 'failed', 'error', 'cancelled']);
+const findingsFor = new Map();   // jobId -> Sam's cohort_findings
+const touched = new Set();       // jobs whose ranking needs refreshing
+
+const failed = (name, err) => console.log(`  ${R}failed${O}  ${String(name).padEnd(22)}${D}${explainSamError(err).plain.slice(0, 90)}${O}`);
+function done(r, note = '') {
+  const s = r.snapshot;
+  const fit = s.scoreIsPublishable ? `${Math.round(s.roleFit * 100)}%` : 'withheld';
+  console.log(`  ${r.complete ? `${G}done  ${O}` : `${Y}partial${O}`}  ${r.name.padEnd(22)}`
+    + `${D}${r.jobTitle.slice(0, 30).padEnd(32)}${fit} · ${s.anchorSummary.met + s.anchorSummary.metEquivalent} of ${s.anchorSummary.total} anchors · ${s.band}${note}${O}`);
+}
+
+/** One person, scored inside the request. Safe to repeat: Sam returns a stored score. */
+async function scoreOne(item) {
+  touched.add(item.jobId);
+  try {
+    const res = await submitOne({ samJobId: samJobs.get(item.jobId).job_id, applicant: item.applicant });
+    done(await deliverScored({
+      jobId: item.jobId, candidateId: item.candidate.id, applicationId: item.application.id,
+      sam: res.snapshot ?? res, candidate: item.candidate, docs: item.docs,
+    }), res.reused_prior_score ? " · Sam's stored score, not re-scored" : '');
+  } catch (err) {
+    recordFailure({ candidateId: item.candidate.id, jobId: item.jobId, detail: err.message });
+    failed(item.candidate.name, err);
+  }
+}
+
+/** A finished batch onto Ashby: the same path Sam's callback takes. */
+async function writeBatch(status, via) {
+  const out = await deliverBatch(status, { via });
+  for (const r of out.results) {
+    if (r.outcome === 'delivered') done(r);
+    if (r.outcome === 'failed') failed(r.name ?? r.candidateId, r.error);
+  }
+  if (out.findings.length) findingsFor.set(out.jobId, out.findings);
+}
+
+/** A batch Sam has not finished in time: its people one at a time, then the batch is closed. */
+async function oneAtATime(batch, items = null) {
+  for (const p of batch.people) {
+    if (wasDelivered(p.candidateId, batch.jobId)) continue;
+    const item = items?.find((i) => i.candidate.id === p.candidateId);
+    try { await scoreOne(item ?? await itemFor(batch.jobId, p.candidateId, p.applicationId)); } catch (err) { failed(p.name ?? p.candidateId, err); }
+  }
+  markBatchDelivered(batch.batchId, 'one at a time');
+}
+
+/** Every batch an earlier run sent and nobody has delivered: finished, late, or never started. */
+async function checkPending() {
+  if (!pending.length) return;
+  console.log(`\n${C}Batches sent earlier${O}  ${D}${pending.length} not delivered yet${O}`);
+  for (const b of pending) {
+    const short = b.batchId.slice(0, 8);
+    if (!samJobs.has(b.jobId)) { console.log(`  ${Y}${short}: its job is no longer enrolled — left as it is${O}`); continue; }
+    touched.add(b.jobId);
+    let st;
+    try { st = await batchStatus(b.batchId); } catch (err) { console.log(`  ${Y}${short}: could not be read — ${explainSamError(err).plain}${O}`); continue; }
+    if (st.completed_at || FINISHED.has(String(st.status))) { console.log(`  ${G}${short} finished${O}`); await writeBatch(st, 'poll'); continue; }
+    const age = Date.now() - Date.parse(b.at);
+    if ((st.started_at || age < START_WITHIN_MS) && age < START_WITHIN_MS + FINISH_WITHIN_MS) {
+      console.log(`  ${D}${short}: ${st.status}, sent ${Math.round(age / 60_000)} min ago — left for its callback${O}`);
       continue;
     }
-
-    const snapshot = snapshotFromSamPayload(sam, {
-      candidate: item.candidate,
-      job: { title: d.jobTitle, company: null },
-      applicationId: item.application.id,
-    });
-
-    const out = await deliverSnapshot({
-      snapshot,
-      response: { name: item.candidate.name, answeredCount: null },
-      candidateId: item.candidate.id,
-      applicationId: item.application.id,
-      deliveryId: `sam-${item.application.id.slice(0, 8)}`,
-      dossierBase: 'https://app.launchsam.com/snapshot',
-      rubric: { jobId: item.jobId, jobTitle: d.jobTitle },
-      descriptionVersion: d.version,
-      documents: stitchSourcesFrom(item.docs),
-    });
-
-    const fit = snapshot.scoreIsPublishable ? `${Math.round(snapshot.roleFit * 100)}%` : 'withheld';
-    console.log(`  ${out.complete ? `${G}done  ${O}` : `${Y}partial${O}`}  ${item.candidate.name.padEnd(22)}`
-      + `${D}${d.jobTitle.slice(0, 30).padEnd(32)}${fit} · ${snapshot.anchorSummary.met + snapshot.anchorSummary.metEquivalent} of ${snapshot.anchorSummary.total} anchors · ${snapshot.band}${O}`);
+    console.log(`  ${Y}${short}: ${st.started_at ? 'it ran past its time' : 'Sam never started it'} — scoring its ${b.people.length} one at a time${O}`);
+    await oneAtATime(b);
   }
-  // ── cohort, computed from the ledger rather than taken from Sam ────────────
-  // Sam's rank is fixed at score time; ours is recomputed every pass, so it stays true as
-  // more people apply. Run after every delivery, when the pool is complete.
-  console.log(`\n${C}Cohort${O}  ${D}ranked from our ledger, so earlier candidates stay current${O}`);
-  const at = new Date().toISOString();
-  for (const jobId of new Set(queue.map((q) => q.jobId))) {
-    const entries = entriesForJob(jobId);
-    const { ranked, size } = cohortFor(entries);
-    const title = descriptionFor(jobId)?.jobTitle ?? jobId.slice(0, 8);
+}
 
-    for (const [candidateId, pool] of ranked) {
-      const entry = lookup(candidateId, jobId);
-      if (!entry?.snapshot) continue;
-      await setSamScores({
-        applicationId: entry.applicationId,
-        snapshot: { ...entry.snapshot, pool: { roleFitRank: pool.rank, size: pool.size, topPercent: pool.topPercent } },
-        deliveryId: `rank-${candidateId.slice(0, 8)}`,
-      });
+async function scoreQueue() {
+  if (!queue.length) return;
+  if (SYNC) {
+    console.log(`\n${C}Scoring${O}  ${D}one at a time, synchronously${O}`);
+    for (const item of queue) await scoreOne(item);
+    return;
+  }
+
+  // ── 6. one batch per job ───────────────────────────────────────────────────
+  console.log(`\n${C}Sending to Sam${O}  ${D}one batch per job, not one call per candidate${O}`);
+  const byJob = new Map();
+  for (const item of queue) byJob.set(item.jobId, [...(byJob.get(item.jobId) ?? []), item]);
+  const sent = [];
+  for (const [jobId, items] of byJob) {
+    touched.add(jobId);
+    const title = samJobs.get(jobId).title;
+    try {
+      const res = await submitBatch({ samJobId: samJobs.get(jobId).job_id, applicants: items.map((i) => i.applicant), callbackUrl: CALLBACK });
+      const batch = {
+        batchId: res.batch_id ?? res.id, jobId, samJobId: samJobs.get(jobId).job_id,
+        people: items.map((i) => ({ candidateId: i.candidate.id, applicationId: i.application.id, name: i.candidate.name })),
+      };
+      recordBatch(batch);
+      sent.push({ ...batch, items });
+      console.log(`  ${G}sent${O}  ${String(title).padEnd(34)}${D}${items.length} applicants · batch ${String(batch.batchId).slice(0, 8)}${O}`);
+    } catch (err) {
+      console.log(`  ${Y}batch refused${O}  ${D}${explainSamError(err).plain.slice(0, 60)} — one at a time instead${O}`);
+      for (const item of items) await scoreOne(item);
     }
-    console.log(ranked.size
-      ? `  ${G}${title}${O} ${D}${ranked.size} ranked${O}`
-      : `  ${D}${title}: ${size} comparable — below the ${MIN_COHORT} needed for a rank to mean anything${O}`);
+  }
+  if (CALLBACK) {
+    console.log(`\n  ${D}Results will be posted to ${CALLBACK}. Anything not delivered by the next run is collected then.${O}`);
+    return;
+  }
 
-    // Sam's finding about the pool goes on the job, once.
-    const findings = scored.get(jobId) ?? [];
-    const summary = await setJobSummary({ jobId, entries, at, cohortFindings: findings });
+  // ── 7. wait, all batches at once — independent, so not one after another ────
+  console.log(`\n${C}Waiting for Sam${O}  ${D}scoring takes a few minutes${O}`);
+  const outcomes = await Promise.all(sent.map(async (b) => {
+    const short = String(b.batchId).slice(0, 8);
+    let last = '';
+    return { b, ...await waitForBatch(b.batchId, {
+      pollMs: POLL_MS, startWithinMs: START_WITHIN_MS, finishWithinMs: FINISH_WITHIN_MS,
+      onUpdate: (u) => {
+        const line = `${u.status} · ${u.applicants_completed ?? 0}/${u.applicants_total ?? '?'} scored`
+          + `${u.applicants_failed ? ` · ${u.applicants_failed} failed` : ''}${u.applicants_skipped ? ` · ${u.applicants_skipped} skipped` : ''}`;
+        if (line !== last) { last = line; console.log(`  ${D}${short} · ${line}${O}`); }
+      },
+    }) };
+  }));
+
+  // ── 8. write onto the Ashby records ────────────────────────────────────────
+  console.log(`\n${C}Writing to Ashby${O}`);
+  for (const { b, outcome, status } of outcomes) {
+    if (outcome === 'done') { await writeBatch(status, 'poll'); continue; }
+    console.log(`  ${Y}${String(b.batchId).slice(0, 8)}: ${outcome === 'never-started' ? 'Sam never started it' : 'it ran past its time'} — one at a time instead${O}`);
+    await oneAtATime(b, b.items);
+  }
+}
+
+// Writing is one process at a time — this run, or the callback receiver — so nobody is written
+// twice. The ledger is re-read under the lock: the receiver may have delivered since this began.
+const run = await withLock(LOCK, async () => {
+  reload();
+  await checkPending();
+  await scoreQueue();
+
+  // ── cohort, ranked from the ledger so earlier candidates stay current ──────
+  if (!touched.size) return;
+  console.log(`\n${C}Cohort${O}  ${D}ranked from our ledger, so earlier candidates stay current${O}`);
+  for (const jobId of touched) {
+    const title = samJobs.get(jobId)?.title ?? jobId.slice(0, 8);
+    const findings = findingsFor.get(jobId) ?? [];
+    const { ranked, size, summary } = await refreshCohort(jobId, findings);
+    console.log(ranked
+      ? `  ${G}${title}${O} ${D}${ranked} ranked${O}`
+      : `  ${D}${title}: ${size} comparable — below the ${MIN_COHORT} needed for a rank to mean anything${O}`);
     console.log(summary.ok
       ? `  ${D}  → job page: ${summary.graded} graded · median ${summary.medianRoleFit ?? '—'}`
         + `${findings.length ? ` · finding: "${String(findings[0].finding).slice(0, 60)}…"` : ''}${O}`
       : `  ${Y}  → job summary not written: ${summary.detail}${O}`);
   }
-
-  console.log();
-  process.exit(0);
-}
-
-// ── 6. one batch per job ─────────────────────────────────────────────────────
-console.log(`\n${C}Sending to Sam${O}  ${D}one batch per job, not one call per candidate${O}`);
-const byJob = new Map();
-for (const item of queue) byJob.set(item.jobId, [...(byJob.get(item.jobId) ?? []), item]);
-
-const batches = [];
-for (const [jobId, items] of byJob) {
-  const samJobId = samJobs.get(jobId).job_id;
-  const applicants = items.map((i) => ({
-    source_person_id: i.candidate.id,
-    person_name: i.candidate.name,
-    resume_pdf_base64: i.docs.resume.bytes.toString('base64'),
-  }));
-  const res = await submitBatch({ samJobId, applicants });
-  const batchId = res.batch_id ?? res.id;
-  batches.push({ jobId, batchId, items });
-  console.log(`  ${G}sent${O}  ${descriptionFor(jobId)?.jobTitle?.padEnd(34) ?? jobId}${D}${applicants.length} applicants · batch ${String(batchId).slice(0, 8)}${O}`);
-}
-
-// ── 7. poll ──────────────────────────────────────────────────────────────────
-console.log(`\n${C}Waiting for Sam${O}  ${D}scoring takes a few minutes${O}`);
-const results = new Map();
-/**
- * Poll every batch CONCURRENTLY, not one after another.
- *
- * Sequential polling made the last batch wait out the first one's entire timeout before it
- * was looked at even once — three batches at ten minutes each is half an hour to discover
- * that none of them finished. They are independent; wait on them together.
- *
- * DONE IS `completed_at` OR A TERMINAL `status`, NOT "an array came back". The first version
- * treated `Array.isArray(st.snapshots)` as done, and the status response has no results array
- * at all — so an absent field read as an empty result and a running batch was reported as
- * "scored · 0 snapshots". Progress now comes from `applicants_completed / applicants_total`,
- * which is what the endpoint actually reports.
- */
-const TERMINAL = new Set(['complete', 'completed', 'failed', 'error', 'cancelled']);
-
-/**
- * The scored snapshots out of a batch status body, whatever shape it arrives in.
- *
- * Per-applicant failures are REPORTED, not silently dropped: a résumé Sam could not read is
- * a candidate who will never be scored, and the only thing worse than that is nobody
- * noticing. Each one is logged with its own reason and simply yields no snapshot.
- */
-function pluckSnapshots(st) {
-  const perApplicant = st.applicant_results ?? st.applicants ?? null;
-  if (Array.isArray(perApplicant)) {
-    const ok = [];
-    for (const r of perApplicant) {
-      const snap = r.snapshot ?? (r.match ? r : null);
-      if (snap) { ok.push(snap); continue; }
-      const why = r.error ?? r.status ?? 'no snapshot returned';
-      console.log(`  ${Y}  · ${r.person_name ?? r.source_person_id ?? '?'} not scored — ${String(why).slice(0, 70)}${O}`);
-    }
-    return ok;
-  }
-  return st.snapshots ?? st.results ?? null;
-}
-const POLL_MS = Number(process.env.SAM_POLL_MS ?? 20_000);
-const POLL_BUDGET_MS = Number(process.env.SAM_POLL_BUDGET_MS ?? 15 * 60_000);
-
-await Promise.all(batches.map(async (b) => {
-  const short = String(b.batchId).slice(0, 8);
-  const deadline = Date.now() + POLL_BUDGET_MS;
-  let lastSeen = null;
-  let lastDone = null;
-
-  while (Date.now() < deadline) {
-    const st = await batchStatus(b.batchId);
-    const done = TERMINAL.has(String(st.status)) || Boolean(st.completed_at);
-
-    if (st.status !== lastSeen || st.applicants_completed !== lastDone) {
-      lastSeen = st.status; lastDone = st.applicants_completed;
-      const skipped = st.applicants_skipped ? ` · ${st.applicants_skipped} skipped` : '';
-      console.log(`  ${D}${short} · ${st.status} · ${st.applicants_completed ?? 0}/${st.applicants_total ?? '?'} scored${skipped}${O}`);
-    }
-
-    if (done) {
-      if (st.error) { console.log(`  ${R}${short} failed${O} ${D}${st.error}${O}`); return; }
-      // Results are not in the status body. Sam delivers them by callback; ask for them
-      // explicitly here, and say plainly if that is not something this endpoint offers.
-      // `applicant_results` is where the per-applicant outcome lives — each carries its own
-      // status and error, so one unreadable résumé no longer stalls the batch or takes the
-      // others down with it. Older shapes kept as fallbacks.
-      const rows = pluckSnapshots(st);
-      if (Array.isArray(rows) && rows.length) {
-        results.set(b.batchId, rows);
-        console.log(`  ${G}${short} scored${O} ${D}${rows.length} snapshots${O}`);
-      } else {
-        console.log(`  ${Y}${short} complete, but the status body carries no snapshots${O}`);
-        console.log(`  ${D}   → results come by callback. Set SAM_CALLBACK_URL and expose sam-callback.js.${O}`);
-      }
-      return;
-    }
-    await sleep(POLL_MS);
-  }
-  console.log(`  ${R}${short} still ${lastSeen} after ${Math.round(POLL_BUDGET_MS / 60000)}m${O} ${D}— scoring is slower than a laptop should wait for; use the callback${O}`);
-}));
-
-// ── 8. write onto the Ashby records ──────────────────────────────────────────
-console.log(`\n${C}Writing to Ashby${O}`);
-for (const b of batches) {
-  const rows = results.get(b.batchId) ?? [];
-  for (const item of b.items) {
-    const sam = rows.find((r) => r.source_person_id === item.candidate.id || r.person_id === item.candidate.id);
-    if (!sam) { console.log(`  ${Y}no result${O} ${item.candidate.name}`); continue; }
-
-    const d = descriptionFor(item.jobId);
-    const snapshot = snapshotFromSamPayload(sam, {
-      candidate: item.candidate,
-      job: { title: d.jobTitle, company: null },
-      applicationId: item.application.id,
-    });
-
-    const out = await deliverSnapshot({
-      snapshot,
-      response: { name: item.candidate.name, answeredCount: null },
-      candidateId: item.candidate.id,
-      applicationId: item.application.id,
-      deliveryId: `sam-${item.application.id.slice(0, 8)}`,
-      dossierBase: 'https://app.launchsam.com/snapshot',
-      rubric: { jobId: item.jobId, jobTitle: d.jobTitle },
-      descriptionVersion: d.version,
-      documents: stitchSourcesFrom(item.docs),
-    });
-
-    const fit = snapshot.scoreIsPublishable ? `${Math.round(snapshot.roleFit * 100)}%` : 'withheld';
-    console.log(`  ${out.complete ? G + 'done  ' : Y + 'partial'}${O}  ${item.candidate.name.padEnd(22)}`
-      + `${D}${fit} · ${snapshot.anchorSummary.met + snapshot.anchorSummary.metEquivalent} of ${snapshot.anchorSummary.total} anchors · ${snapshot.band}${O}`);
-  }
-}
+});
+if (run.locked) console.log(`\n  ${Y}Another run, or the callback receiver, is writing to Ashby. Stopped so nobody is written twice.${O}`);
 console.log();

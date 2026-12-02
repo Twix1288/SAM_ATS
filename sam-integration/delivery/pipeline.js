@@ -211,7 +211,10 @@ export async function deliverSnapshot(ctx) {
   // The second half is what makes this a conversation rather than a recurring notice: a
   // candidate with eight open items gets the top three now and the NEXT three once those
   // are answered, instead of the same three forever.
-  const conversationJobId = rubric?.jobId ?? applicationId;
+  // The SAME key the ledger records below, because the ledger is what reply collection reads.
+  // This used to fall back to applicationId while the ledger fell back to 'unknown-job', so
+  // on that path questions were asked under one key and replies looked for under another.
+  const conversationJobId = rubric?.jobId ?? 'unknown-job';
   const ref = refFor(candidateId, conversationJobId);
   const asking = unansweredFrom(
     openQuestionsFor(snapshot, conversationJobId), candidateId, conversationJobId,
@@ -243,8 +246,15 @@ export async function deliverSnapshot(ctx) {
     // the following three — losing them silently.
     // Not when the note was deduplicated: the questions on the record are the ones the
     // earlier note carried, and recording these would make the next pass skip past them.
-    if (asking.length && !note.deduplicated) {
-      recordAsked({ candidateId, jobId: conversationJobId, ref, questions: asking });
+    // And only when the note that landed is the one that carries them: the plain-text
+    // fallback prints no questions and no reference.
+    // A deduplicated note still counts when it is this delivery's own, its response lost:
+    // that note shows exactly these questions, and skipping it left them unanswerable.
+    if (asking.length && note.format === 'text/html' && (!note.deduplicated || note.carriesQuestions)) {
+      recordAsked({
+        candidateId, jobId: conversationJobId, ref, questions: asking,
+        noteId: note.noteId, at: note.createdAt ?? undefined,
+      });
     }
     record('annotate', true, `${note.format} · ${note.body.length} chars`
       + `${attachment ? ' · references the attachment' : ' · no attachment to reference'}`
@@ -301,7 +311,7 @@ export async function deliverSnapshot(ctx) {
       candidateId,
       // Keyed with the job, so one person applying to two roles gets a Snapshot for each
       // instead of the second sweep seeing them as already delivered.
-      jobId: rubric?.jobId ?? 'unknown-job',
+      jobId: conversationJobId,
       applicationId,
       snapshot,
       dossierUrl,

@@ -20,8 +20,10 @@
  * nobody could reproduce or defend.
  */
 import { ENDPOINTS, SAM_CUSTOM_FIELDS, CUSTOM_FIELD_OBJECT } from '../../shared/ashby-contract.js';
-import { post } from '../endpoints/client.js';
+import { post as defaultPost } from '../endpoints/client.js';
 import { conversationFor } from './conversation.js';
+import { askOf } from './openQuestions.js';
+import { REPLY_HINT } from '../endpoints/candidate.createNote.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -37,41 +39,65 @@ const shortDate = (iso) => {
 };
 
 /**
- * The note.
+ * The note: what was recorded, what could not be read, and what is being asked next.
  *
- * @param {object[]} resolved  [{label, confirmed, questionId}] in the order they were asked
- * @param {object}   reply     the parsed reply, for attribution
- * @param {object[]} stillOpen questions with no answer yet
+ * It ASKS AGAIN. It used to end on "still open" with nothing to answer against, so after one
+ * reply the conversation stopped until the candidate happened to be re-scored. The next open
+ * questions are now numbered here, under the reference, and this note becomes the one the
+ * following reply is read against.
+ *
+ * @param {object[]} answered  [{label, confirmed, by}] — this pass, one per question
+ * @param {object[]} unread    replies that tried to answer and could not be read [{by, at}]
+ * @param {object[]} next      the questions asked from here on, in the order they are numbered
+ * @param {string}   ref       on every note Sam writes, which is what keeps them out of replies
+ * @param {string}   receipt   which replies this answers, so a re-run can tell it already posted
  */
-export function composeAcknowledgement({ candidateName, resolved, reply, stillOpen = [] }) {
-  if (!resolved?.length) return null;
+export function composeAcknowledgement({ candidateName, answered = [], unread = [], next = [], ref, receipt }) {
+  if (!answered.length && !unread.length) return null;
 
-  const who = nameOf(reply?.by);
-  const confirmed = resolved.filter((r) => r.confirmed).length;
+  const people = [...new Set(answered.map((a) => nameOf(a.by)))];
+  const confirmed = answered.filter((a) => a.confirmed).length;
 
-  const lines = resolved
-    .map((r) => `<li>${r.confirmed ? '✅' : '❌'} <b>${esc(clamp(r.label, 90))}</b>`
-      + ` — ${r.confirmed ? 'confirmed' : 'still not evidenced'}</li>`)
+  const lines = answered
+    .map((a) => `<li>${a.confirmed ? '✅' : '❌'} <b>${esc(clamp(a.label, 90))}</b>`
+      + ` — ${a.confirmed ? 'confirmed' : 'still not evidenced'}`
+      + `${people.length > 1 ? ` · ${esc(nameOf(a.by))}` : ''}</li>`)
     .join('');
 
-  const open = stillOpen.slice(0, 3)
-    .map((q) => `<li>${esc(clamp(q.label, 90))}</li>`).join('');
+  const notRead = unread
+    .map((u) => `<p>Nothing recorded from ${esc(nameOf(u.by))}&#39;s note`
+      + `${u.at ? ` of ${esc(shortDate(u.at))}` : ''}`
+      // "Y" on its own could be for anyone in the feed. Say so, and say exactly what to type.
+      + (u.unaddressed
+        ? ` — Sam could not tell it was meant for Sam. If it was, add a note saying `
+          + `<b>Sam ${esc(String(u.text ?? '').trim().slice(0, 40))}</b>.</p>`
+        : ' — it did not read as an answer. Add a note with only the numbers and Y or N, like '
+          + '<b>1Y 2N</b>, or <b>Sam Y</b> if they all check out.</p>'))
+    .join('');
+
+  const asking = next
+    .map((q) => `<li>${esc(askOf(q))}${q.reason ? ` — ${esc(clamp(q.reason, 110))}` : ''}</li>`)
+    .join('');
 
   return [
-    `<p><b>Sam · updated from ${esc(who)}</b>`
-      + `${reply?.at ? `<br><i>${esc(shortDate(reply.at))}</i>` : ''}</p>`,
+    `<p><b>Sam · ${people.length ? `updated from ${esc(people.join(' and '))}` : 'reply not read'}</b>`
+      + `<br><i>${esc(shortDate(new Date().toISOString()))}${receipt ? ` · ${esc(receipt)}` : ''}</i></p>`,
 
-    `<ul>${lines}</ul>`,
+    lines ? `<ul>${lines}</ul><p>${confirmed} of ${answered.length} confirmed, recorded against `
+      + `${esc(candidateName)}&#39;s grading.</p>` : '',
 
-    `<p>${confirmed} of ${resolved.length} confirmed, recorded against `
-      + `${esc(candidateName)}&#39;s grading.</p>`,
+    notRead,
 
-    open ? `<p><b>Still open</b></p><ul>${open}</ul>` : '',
+    asking ? `<p><b>? STILL OPEN</b></p><ol>${asking}</ol>`
+      + `<p><i>${REPLY_HINT}</i></p>`
+      : answered.length ? '<p>Nothing else is open.</p>' : '',
 
     // The disagreement, named before the reader finds it.
-    `<p><i>Sam&#39;s score is unchanged — it grades from the documents it was given, and this `
-      + 'was not in them. What you confirmed is on the record and goes to Sam with the next '
-      + 'grading.</i></p>',
+    confirmed ? '<p><i>Sam&#39;s score is unchanged — it grades from the documents it was given, '
+      + 'and this was not in them. What you confirmed is on the record and goes to Sam with the '
+      + 'next grading.</i></p>' : '',
+
+    ref ? `<p><code>${esc(ref)}</code></p>` : '',
   ].filter(Boolean).join('');
 }
 
@@ -86,13 +112,12 @@ export function composeAcknowledgement({ candidateName, resolved, reply, stillOp
  * across answers instead of being overwritten by the most recent three.
  */
 export function confirmedFieldValue(candidateId, jobId, { limit = 480 } = {}) {
-  const { asked, answers } = conversationFor(candidateId, jobId);
-  const labelOf = new Map(asked.map((q) => [q.id, q.label]));
+  const { answers, labels } = conversationFor(candidateId, jobId);
 
   const parts = [...answers.values()]
     .filter((a) => a.confirmed)
     .map((a) => {
-      const label = labelOf.get(a.questionId) ?? a.questionId;
+      const label = a.label ?? labels.get(a.questionId) ?? a.questionId;
       const who = nameOf(a.by);
       const when = shortDate(a.at);
       return `${label} (${who}${when ? `, ${when}` : ''})`;
@@ -113,9 +138,10 @@ export function confirmedFieldValue(candidateId, jobId, { limit = 480 } = {}) {
 }
 
 /** Writes the field. Never throws — the note is the record; this is the convenience copy. */
-export async function writeConfirmedField({ applicationId, candidateId, jobId }) {
-  const value = confirmedFieldValue(candidateId, jobId);
-  if (!value) return { ok: false, skipped: true, detail: 'nothing confirmed yet' };
+export async function writeConfirmedField({
+  applicationId, candidateId, jobId, post = defaultPost, value = confirmedFieldValue(candidateId, jobId),
+}) {
+  // A null value clears it — the mechanism test/live-ashby.test.js verifies against real Ashby.
   try {
     const fields = (await post(ENDPOINTS.listCustomFields, {})) ?? [];
     const field = fields.find((f) => f.title === SAM_CUSTOM_FIELDS.confirmed.name && !f.isArchived);
