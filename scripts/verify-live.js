@@ -2,11 +2,11 @@
 /**
  * Preflight, but against the real Ashby org rather than the stand-in.
  *
- *   ASHBY_API_KEY=<key> npm run verify:live
+ *   npm run verify:live            (the key is read from .env)
  *
- * `npm run preflight` proves the two halves of this repo agree with each other. It cannot
- * prove either agrees with Ashby, because both halves are ours. This checks the things that
- * only a real org can answer, and it is the file to run before believing a demo will work.
+ * The tests prove the code agrees with itself and with recorded Ashby responses. They cannot
+ * prove a client's org agrees with it. This checks the things only a real org can answer, and
+ * it is the file to run before trusting a new key or a new client.
  *
  * READ-ONLY. It creates one file-upload handle — which reserves a presigned URL, attaches
  * nothing, and expires in ten minutes — and otherwise only reads. It writes no note, no

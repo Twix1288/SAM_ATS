@@ -2,6 +2,9 @@
 
 **22 October 2026** · sandbox org, simulator, and fault-injecting fakes
 
+> A record of what was tested then. The simulator and `npm run preflight` it mentions were
+> removed for production on 2 December 2026; they are kept at tag `archive/full-2026-12-02`.
+
 ## Summary
 
 The Y/N loop did not work at all against real Ashby. Every reply sat at "waiting" forever,

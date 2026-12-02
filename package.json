@@ -1,30 +1,23 @@
 {
-  "name": "sam-ashby-poc",
+  "name": "sam-ashby-integration",
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Ashby <-> Sam integration proof of concept",
+  "description": "Sam × Ashby integration: scores Ashby applicants with Sam and writes the result back onto Ashby",
   "scripts": {
-    "ashby": "node ashby-simulator/mock_ashby_api.js",
-    "serve": "ASHBY_API_URL=http://localhost:3001 SAM_LEDGER=${SAM_LEDGER:-.sam/offline-demo/ledger.jsonl} SAM_CONVERSATIONS=${SAM_CONVERSATIONS:-.sam/offline-demo/conversations.jsonl} SAM_ALERT_LOG=${SAM_ALERT_LOG:-.sam/offline-demo/alerts.jsonl} node sam-integration/server.js",
     "sam": "node --env-file-if-exists=.env scripts/sam-run.js",
     "sam:callback": "node --env-file-if-exists=.env scripts/sam-callback.js",
-    "trigger": "node ashby-simulator/trigger_application.js",
-    "canvas": "node scripts/build-canvas.js ashby-simulator/output/canvas.html",
-    "test": "node --import ./test/isolate-state.js --test --test-skip-pattern=\"live-ashby\" \"test/*.test.js\"",
-    "package": "bash scripts/package.sh",
-    "preflight": "bash scripts/preflight.sh",
-    "test:live": "node --env-file-if-exists=.env --import ./test/isolate-state.js --test test/live-ashby.test.js test/live-replies.test.js",
-    "verify:live": "node scripts/verify-live.js",
-    "jobs": "node scripts/jobs.js",
-    "sweep": "node scripts/sweep-once.js",
     "followup": "node --env-file-if-exists=.env scripts/sam-followup.js",
-    "talent-pool": "node --env-file-if-exists=.env scripts/talent-pool.js",
-    "talent-pool:demo": "node --env-file-if-exists=.env scripts/talent-pool-demo.js",
-    "consent": "node --env-file-if-exists=.env sam-integration/consentServer.js"
+    "provision": "node --env-file-if-exists=.env scripts/provision.js",
+    "jobs": "node --env-file-if-exists=.env scripts/jobs.js",
+    "verify:live": "node --env-file-if-exists=.env scripts/verify-live.js",
+    "test": "node --import ./test/isolate-state.js --test --test-skip-pattern=\"live-ashby\" \"test/*.test.js\"",
+    "test:live": "node --env-file-if-exists=.env --import ./test/isolate-state.js --test test/live-ashby.test.js test/live-replies.test.js"
   },
   "dependencies": {
-    "nodemailer": "10.2.1",
     "pdf-lib": "^1.17.1"
+  },
+  "engines": {
+    "node": ">=22"
   }
 }

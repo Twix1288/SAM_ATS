@@ -26,7 +26,8 @@ Rishit has.
 - Sam's typed errors (`resume_image_only`, `resume_unreadable`, `job_not_registered`,
   `jd_too_thin`) are reported in plain words; a person who fails three times stops being retried
   and raises an alert.
-- The talent pool's consent answer is read off the application form, live (in 13 s, out 16 s).
+- Consent travels the way Sam's handoff asks: the answer to *Let Sam consider me for other roles*
+  is in each applicant's `answers`, and the question's id goes with the job.
 
 **Built, not verifiable yet**
 
@@ -39,7 +40,8 @@ Rishit has.
 - **The schedule and the receiver's public URL** — the code is ready; nothing is hosted.
 
 **Not started:** hosting; the Sam AI interview from Ashby (Part 2 says nothing to do yet); a
-"not yet analysed" tag; the Sam-side *Connect Ashby* page (the provisioning behind it exists).
+"not yet analysed" tag; the Sam-side *Connect Ashby* page (`npm run provision` does the work
+behind it).
 
 ---
 
@@ -48,10 +50,10 @@ Rishit has.
 | | |
 |---|---|
 | Repository | `github.com/Twix1288/SAM_ATS`, Rishit's personal account. **Rishit to do:** transfer it to `ashatsam` (Settings → Transfer ownership), or add `ashatsam` as admin |
-| Branches | `main` only. Nothing unmerged |
+| Branches | `main`. Everything removed for production is kept at tag `archive/full-2026-12-02` |
 | README | [README.md](README.md): what it does, install, run, deploy |
-| Production entry points | `scripts/sam-run.js` (`npm run sam`), `scripts/sam-callback.js` (`npm run sam:callback`), `scripts/sam-followup.js` (`npm run followup`, reads recruiters' answers to Sam's questions), `scripts/talent-pool.js` |
-| Not for production | `scripts/sweep-once.js` (`npm run sweep`) uses a **stand-in engine** — with `--deliver` it writes placeholder Snapshots. `npm run serve` scores locally for the offline demo |
+| Entry points | `npm run sam` (the sweep), `sam:callback` (Sam's results), `provision` (create Sam's fields in a client's Ashby), `followup` (recruiters' answers), `jobs`, `verify:live`; `scripts/sandbox-apply.js` makes synthetic sandbox applicants |
+| Removed for production | The offline demo (stand-in Ashby, local scorer, canvas), the talent-pool push and email consent route with its demo page and chat, and the placeholder-engine sweep. All in the archive tag |
 | Tools outside the repo | None left. The sandbox applicant generator is now `scripts/sandbox-apply.js` |
 
 ---
@@ -96,30 +98,26 @@ read + write. Notes written by any key show as authored by Ashby's automation us
 | `SAM_COMPANY_ID` | the client, sent as `source_company_id` (default `ashby-sandbox`) | env |
 | `SAM_CALLBACK_URL` | public URL of the receiver; when set, batches carry it | env (unset) |
 | `SAM_CALLBACK_PORT` | the receiver's port, default 3300 | env |
-| `SAM_LEDGER`, `SAM_BATCHES`, `SAM_CONVERSATIONS`, `SAM_ALERT_LOG`, `SAM_TALENT_POOL`, `SAM_TALENT_POOL_REPLIES` | state file paths, see *Data* | defaults under `.sam/` |
+| `SAM_LEDGER`, `SAM_BATCHES`, `SAM_CONVERSATIONS`, `SAM_ALERT_LOG` | state file paths, see *Data* | defaults under `.sam/` |
 | `SAM_POLL_MS`, `SAM_TIMEOUT_MS`, `SAM_MAX_ATTEMPTS`, `SAM_MIN_COHORT`, `ASHBY_TIMEOUT_MS`, `ASHBY_MAX_CONCURRENCY` | tuning; defaults are fine | env |
-| `SAM_TALENT_POOL_QUESTION`, `SAM_TALENT_POOL_EVERY` | the consent wording to match; seconds between talent-pool passes | env |
-| `SAM_INVITE_SECRET`, `SAM_SMTP_URL`, `SAM_PUBLIC_URL`, `SAM_INVITE_FROM`, `SAM_CLIENT_NAME`, `SAM_INVITE_TEST_TO`, `SAM_INVITE_OUTBOX`, `SAM_INVITE_SINCE`, `SAM_CONSENT_PORT` | the email consent route, off | unset |
-| `ASHBY_WEBHOOK_SECRET`, `ASHBY_API_URL`, `SAM_PORT`, `ASHBY_PORT`, `SAM_POOL_PORT`, `SAM_DEMO_APPLY_URL`, `SAM_DOSSIER_BASE` | offline demo and simulators only | — |
+| `SAM_TALENT_POOL_QUESTION` | the consent question's wording, if a client words it differently | env |
 
 ---
 
 ## Data
 
 Everything is JSON Lines under `.sam/`, one record per line. Exporting is copying the files. Keep
-`.sam/` on a persistent volume and back it up — it is excluded from git and from
-`npm run package`.
+`.sam/` on a persistent volume and back it up — it is excluded from git.
 
 | File | Holds | If it is lost |
 |---|---|---|
 | `ledger.jsonl` | who was delivered, per candidate + job, and which writes landed; failure counts | **everyone is written again** — a second note and PDF on every record, which Ashby cannot delete |
 | `sam-batches.jsonl` | each batch sent to Sam: its people and Ashby application ids, and when it was delivered | a late callback can no longer find its people; the next sweep re-sends them, and Sam returns the stored scores |
 | `conversations.jsonl` | questions Sam asked on a note, and recruiters' answers | questions asked again, replies acknowledged again |
-| `talent-pool.jsonl`, `talent-pool-replies.jsonl` | consent answers read, profiles sent | people re-sent; email consent clicks gone for good |
 | `.alerts.jsonl` (repo root) | every alert raised | nothing beyond history |
 
 Older files in `.sam/` (`demo*.jsonl`, `final.jsonl`, `samrun*.jsonl`, `pdftest.jsonl`,
-`backup-2026-10-23/`) are from earlier demo runs and can be archived.
+`talent-pool*`, `backup-2026-10-23/`) are from earlier demo runs and can be archived.
 
 **Sandbox test data.**
 
@@ -143,19 +141,14 @@ Older files in `.sam/` (`demo*.jsonl`, `final.jsonl`, `samrun*.jsonl`, `pdftest.
 - **Answers to the endpoint and client-flow questions:**
   - [docs/sam-endpoint-brief.md](docs/sam-endpoint-brief.md), section *Checked against the live endpoint*: every capability, tested.
   - [docs/ashby-capabilities.md](docs/ashby-capabilities.md), section *Answered 1 Dec 2026*: the consent question, webhooks, permissions, the candidate list, connecting, plan limits.
-- **Contracts:**
-  - [docs/sam-payload-spec.md](docs/sam-payload-spec.md)
-  - [docs/sam-engine-contract.md](docs/sam-engine-contract.md). Two lines there are stale: form answers *are* readable, and clearing a field with `null` is accepted.
-  - [docs/talent-pool-contract.md](docs/talent-pool-contract.md)
-- **Demo:**
-  - [docs/demo-script.md](docs/demo-script.md)
-  - [DEMO.md](DEMO.md), the offline demo
-  - [docs/talent-pool-opt-in.html](docs/talent-pool-opt-in.html)
-  - [docs/talent-pool-plan.html](docs/talent-pool-plan.html)
-  - [docs/build-record.html](docs/build-record.html)
-- **Mockups:**
-  - The talent-pool page: `npm run talent-pool:demo` → `localhost:3199`.
-  - Mockups of the *Connect Ashby* page, Sam's jobs page and the scannable candidate list are in [docs/loom-mockups.html](docs/loom-mockups.html).
+- **Sam's payload:** [docs/sam-payload-spec.md](docs/sam-payload-spec.md), with the examples the tests read
+  ([docs/sam-snapshot-payload-example.json](docs/sam-snapshot-payload-example.json),
+  [docs/sam-engine-payload.example.json](docs/sam-engine-payload.example.json)).
+- **Ashby, under load and failure:** [docs/stress-test-report.md](docs/stress-test-report.md).
+- **Mockups:** the *Connect Ashby* page, Sam's jobs page and the scannable candidate list, in
+  [docs/loom-mockups.html](docs/loom-mockups.html).
+- **Demo material** (the demo scripts, the talent-pool page and its plans, the build record) is in
+  the archive tag `archive/full-2026-12-02`.
 - **Recordings:** the client-path walkthrough, https://www.loom.com/share/6c2f6fa599f1447782d13266b6b534b0
 
 **Ideas for the client flow**
@@ -188,10 +181,12 @@ Older files in `.sam/` (`demo*.jsonl`, `final.jsonl`, `samrun*.jsonl`, `pdftest.
   person to remove it by hand. The ledger is what keeps that from happening.
 - **A person who fails three times stops being retried until somebody looks.** For example, a
   scanned résumé. An alert fires when that happens.
-- **`npm run talent-pool -- --send` targets `/api/v1/talent-pool/profiles`, which Sam never
-  built (404).** Sam now takes consent as `consent_question_id` on the job plus `answers` on each
-  applicant. The separate talent-pool push is probably superseded and can be retired once Sam
-  confirms.
+- **A changed consent answer does not reach Sam.** Each applicant is sent once, so a candidate
+  who later re-applies and answers No is not re-sent. The removed talent-pool pass handled this
+  with a DELETE to an endpoint Sam never built; Sam's model needs its own way to hear a later No.
+- **A candidate merge in Ashby is not reconciled.** The sweep has no webhook, so a merged-away
+  candidate's ledger entry simply stops resolving. The webhook-based reconciler went with the
+  demo; it is in the archive tag.
 
 ---
 
@@ -262,6 +257,5 @@ Older files in `.sam/` (`demo*.jsonl`, `final.jsonl`, `samrun*.jsonl`, `pdftest.
    Then watch one real callback arrive once Sam's batches run.
 2. **Once batches run, verify** per-applicant isolation, cohort ranking and callback retries live.
 3. **Build the `⭐ Sam · Queued` tag,** and settle the sortable-list question in the UI.
-4. **Retire** `sweep-once.js`, the local scorer, and the talent-pool push, if Sam confirms
-   consent now travels with the job and the answers.
+4. **Decide with Sam** how a later No, and a candidate merge, reach Sam's side.
 5. **Re-issue the Ashby key** with the three permissions above and nothing else.
